@@ -1,0 +1,77 @@
+rules_version = '2';
+// Правила доступа «Украденной Звезды».
+// Ведущая (aki) может всё. Игрок входит анонимно и «привязывает» свою личную ссылку (токен) к устройству.
+// Пишет только в свои документы, а секреты мира забирает по принципу «кто первый».
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && request.auth.uid == 'GUIjHYNrt8Qf5g8rDCQr3UIwlZu2'; }
+    function owns(token) {
+      return signedIn() && get(/databases/$(db)/documents/players/$(token)).data.claimedBy == request.auth.uid;
+    }
+    function gameOpen() {
+      return get(/databases/$(db)/documents/config/live).data.phase in ['play', 'vip'];
+    }
+
+    // Состояние шоу: фаза (lobby, play, closed, vip, finale), таймер, вмешательства ведущей
+    match /config/{doc} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Сценарии кат-сцен и их версии
+    match /scenes/{sceneId}/{rest=**} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Игроки: документ создаёт ведущая. Ссылку можно открыть, только зная токен (list запрещён).
+    match /players/{token} {
+      allow get: if signedIn();
+      allow list: if isAdmin();
+      allow create, delete: if isAdmin();
+      // первое открытие ссылки привязывает её к устройству
+      allow update: if isAdmin()
+        || (signedIn() && resource.data.claimedBy == null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimedBy', 'claimedAt'])
+            && request.resource.data.claimedBy == request.auth.uid)
+        || (owns(token) && gameOpen()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'location', 'updatedAt', 'finished']));
+    }
+
+    // Общий мир: публичная сводка (читают все, пишет ведущая)
+    match /world/{doc} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Секреты и осколки: документ создаётся один раз, кто первый успел, того и секрет
+    match /claims/{itemId} {
+      allow read: if signedIn();
+      allow create: if owns(request.resource.data.by) && gameOpen()
+        && request.resource.data.keys().hasOnly(['by', 'at', 'name'])
+        && request.resource.data.at == request.time;
+      allow update, delete: if isAdmin();
+    }
+
+    // Пневмопочта: любой игрок может отправить капсулу другому, читает только получатель
+    match /inbox/{token}/items/{itemId} {
+      allow read: if isAdmin() || owns(token);
+      allow create: if gameOpen() && owns(request.resource.data.from)
+        && request.resource.data.keys().hasOnly(['from', 'kind', 'at', 'note'])
+        && request.resource.data.kind in ['sock', 'garland', 'gift']
+        && request.resource.data.at == request.time;
+      allow update: if owns(token) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['opened']);
+      allow delete: if isAdmin();
+    }
+
+    // Журнал сюжета (режиссёрский таймлайн): только добавлять, менять нельзя
+    match /story_events/{id} {
+      allow create: if owns(request.resource.data.token)
+        && request.resource.data.at == request.time;
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Украденная Звезда: вступление</title>
+  <meta name="claude:search" content="Превью сказочного вступления браузерной мини-игры «Украденная Звезда»: кат-сцена в ночном новогоднем городе, ангел-рассказчица, выбор игрока. Похоже на визуальную новеллу с кинокамерой, снегом и диалоговыми окнами.">
+  <link rel="stylesheet" href="css/game.css">
+</head>
+<body>
+  <div id="game"></div>
+  <div class="start">
+    <div class="start-card">
+      <h1>Украденная Звезда</h1>
+      <p>Новогодняя сказка. Включи звук.</p>
+      <label for="name">Как тебя зовут</label>
+      <input id="name" placeholder="ник стримера" autocomplete="off">
+      <label for="role">Кто ты в эту ночь</label>
+      <select id="role"></select>
+      <button id="go">Начать</button>
+      <div class="note">Превью вступления: выборы пока видны только тебе, общий сервер подключим после настройки Firebase.<br>Клик или пробел: дальше · удерживай Esc: пропустить · L: журнал</div>
+    </div>
+  </div>
+  <div class="log"></div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
