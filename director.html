@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Суфлёрская будка · Украденная Звезда</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="css/director.css">
+</head>
+<body>
+  <div class="gate" id="gate">
+    <div class="gate-card">
+      <small>служебный входъ</small>
+      <h1>Суфлёрская будка</h1>
+      <p>Только для ведущей. Почта и пароль от входа в Firebase.</p>
+      <input id="email" type="email" placeholder="почта" autocomplete="username">
+      <input id="pass" type="password" placeholder="пароль" autocomplete="current-password">
+      <button class="plate" id="login">Войти</button>
+      <p class="err" id="loginErr"></p>
+    </div>
+  </div>
+
+  <div class="booth hidden" id="booth">
+    <header>
+      <h1>Суфлёрская будка</h1>
+      <div class="room-pick">
+        <select id="room" aria-label="Комната"></select>
+        <button class="plate ghost" id="newRoom">Новая комната</button>
+      </div>
+      <div class="phases" id="phases">
+        <button data-phase="lobby" title="Гости видят афишу и ждут">Фойе</button>
+        <button data-phase="play" title="Зал открыт, все играют">Спектакль</button>
+        <button data-phase="vip" title="Поезд Деда Мороза: Депо">Поезд</button>
+        <button data-phase="finale" title="Развязка и концовки">Финал</button>
+        <button data-phase="closed" title="Занавес, игра закрыта">Занавес</button>
+      </div>
+      <div class="clock" id="clock"></div>
+      <button class="plate ghost small" id="logout">Выйти</button>
+    </header>
+
+    <main>
+      <section class="troupe">
+        <h2>Труппа <span id="troupeCount"></span></h2>
+        <div id="cards" class="cards"></div>
+        <details class="invite" open>
+          <summary>Пригласить гостя</summary>
+          <div class="row">
+            <input id="gName" placeholder="ник стримера">
+            <select id="gRole"></select>
+            <button class="plate" id="gAdd">Выдать код</button>
+          </div>
+          <p class="hint" id="gOut"></p>
+        </details>
+      </section>
+
+      <section class="chronicle">
+        <h2>Хроника вечера</h2>
+        <div class="filters" id="filters"></div>
+        <div id="feed" class="feed"></div>
+      </section>
+
+      <section class="machinery">
+        <h2>Машинерия</h2>
+        <div class="levers">
+          <button class="lever" data-world="blackout"><b>Блэкаут</b><span>гаснет свет у всех на 60 с, курсор становится фонариком</span></button>
+          <button class="lever" data-world="snowstorm"><b>Метель</b><span>снег стеной на 90 с</span></button>
+          <button class="lever" data-world="pigeon"><b>Голубь сливает</b><span>всем телеграмма, где сейчас выбранный гость</span></button>
+          <button class="lever" data-world="tree"><b>Ёлку видели</b><span>подсказка всем: где бродит сбежавшая Ёлка</span></button>
+          <button class="lever" data-world="telegram"><b>Телеграмма всем</b><span>свой текст на экран каждому</span></button>
+          <button class="lever train" data-world="train"><b>Поезд Деда Мороза</b><span>фаза «Поезд», гудок у всех, Дед Мороз выходит на сцену</span></button>
+        </div>
+        <h3>Секреты мира</h3>
+        <div id="claims" class="claims"></div>
+        <h3>Печати Деда Мороза</h3>
+        <div id="verdicts" class="claims"></div>
+      </section>
+    </main>
+  </div>
+
+  <div class="sheet-wrap" id="sheet"><div class="sheet"><button class="x" aria-label="Закрыть">✕</button><div class="body"></div></div></div>
+  <div class="toast" id="toast"></div>
+  <script type="module" src="js/director.js"></script>
+</body>
+</html>

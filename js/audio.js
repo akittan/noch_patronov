@@ -107,6 +107,14 @@ export class GameAudio {
         break;
       case 'halo': this.tone(N.E6, { dur: 2.5, vol: 0.06, attack: 0.6 }); this.tone(N.G5, { dur: 2.5, vol: 0.05, attack: 0.6, detune: 6 }); break;
       case 'page': this.noise({ dur: 0.35, vol: 0.15, from: 2500, to: 6000, q: 0.7 }); break;
+      case 'curtain': this.noise({ dur: 1.1, vol: 0.2, from: 900, to: 250, q: 0.5 }); this.tone(55, { dur: 0.9, type: 'triangle', vol: 0.12, verb: false }); break;
+      case 'curtainOpen': this.noise({ dur: 1.2, vol: 0.18, from: 250, to: 1100, q: 0.5 }); break;
+      case 'cards': for (let i = 0; i < 4; i++) this.noise({ t: i * 0.09, dur: 0.12, vol: 0.12, from: 3000, to: 5000, q: 0.8 }); break;
+      case 'stamp': this.tone(70, { dur: 0.4, type: 'square', vol: 0.25, verb: false }); this.noise({ dur: 0.15, vol: 0.3, from: 600, to: 200 }); break;
+      case 'mail': this.noise({ dur: 0.6, vol: 0.2, from: 200, to: 4000, q: 2 }); this.bell(1568, 0.55, 0.1, 0.8); break;
+      case 'blackout': this.tone(110, { dur: 0.25, type: 'sawtooth', vol: 0.15, verb: false }); this.noise({ dur: 0.4, vol: 0.25, from: 4000, to: 100 }); break;
+      case 'train': for (let i = 0; i < 2; i++) { this.tone(311, { t: i * 0.9, dur: 1.4, type: 'sawtooth', vol: 0.06 }); this.tone(370, { t: i * 0.9, dur: 1.4, type: 'sawtooth', vol: 0.05 }); } this.noise({ dur: 3, vol: 0.15, from: 150, to: 400, q: 0.4 }); break;
+      case 'bell': this.bell(N.C6, 0, 0.18, 1.6); break;
     }
   }
 

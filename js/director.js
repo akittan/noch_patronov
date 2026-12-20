@@ -1,0 +1,362 @@
+// Суфлёрская будка: пульт ведущей. Все данные живые (onSnapshot), все кнопки пишут на сервер.
+import {
+  auth, db, signInAdmin, signOutUser, waitUser, ADMIN_UID, clean, normCode,
+  doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc, collection, onSnapshot, serverTimestamp,
+  query, orderBy, limit, getDocs, where, writeBatch, col, rdoc, roomRef,
+} from './net.js';
+import { ROLES, ROLE_ORDER } from './roles.js';
+import { ITEMS, itemIcon } from './items.js';
+import { LOCATIONS, SCENES, SCENE_NAMES, SECRETS, INBOX_NAMES } from './world.js';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const ONLINE_MS = 45000;
+const SANTA_READY = false; // глава Деда Мороза в сборке
+const CANDLES = 5;
+const WORDS = ['ВОРОН', 'СВЕЧА', 'КОМЕТА', 'ЛУНА', 'ГОЛУБЬ', 'ПОЕЗД', 'КЛЮЧ', 'ФОНАРЬ', 'БУБЕН', 'МЕТЕЛЬ', 'САНИ', 'ИНЕЙ', 'ВЕРТЕП', 'ШПИЛЬ', 'ОМЕЛА'];
+const roleTitle = (id, kind) => (kind === 'santa' ? 'Дед Мороз' : ROLES[id]?.title || id || '');
+const locTitle = id => LOCATIONS[id]?.title || (id ? id : 'ещё не вошёл');
+const time = ts => (ts?.toDate ? ts.toDate() : new Date(ts || Date.now())).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+let room = null;
+let unsub = [];
+const S = { room: {}, players: {}, pub: {}, events: [], claims: {}, verdicts: {}, filter: null };
+
+// ── вход ──
+const user = await waitUser();
+if (user?.uid === ADMIN_UID) openBooth(); else $('#gate').classList.remove('hidden');
+$('#login').onclick = async () => {
+  $('#loginErr').textContent = '';
+  try {
+    const u = await signInAdmin($('#email').value.trim(), $('#pass').value);
+    if (u.uid !== ADMIN_UID) { $('#loginErr').textContent = 'Этот аккаунт не ведущей.'; await signOutUser(); return; }
+    openBooth();
+  } catch (e) {
+    $('#loginErr').textContent = e.code === 'auth/invalid-credential' || e.code === 'auth/wrong-password' ? 'Неверная почта или пароль.' : (e.message || 'Не получилось войти.');
+  }
+};
+$('#pass').addEventListener('keydown', e => { if (e.key === 'Enter') $('#login').click(); });
+$('#logout').onclick = async () => { await signOutUser(); location.reload(); };
+
+async function openBooth() {
+  $('#gate').classList.add('hidden');
+  $('#booth').classList.remove('hidden');
+  $('#gRole').innerHTML = ROLE_ORDER.map(k => `<option value="${k}">${ROLES[k].title}</option>`).join('') + (SANTA_READY ? '<option value="santa">Дед Мороз (платный гость)</option>' : '');
+  setInterval(() => ($('#clock').textContent = new Date().toLocaleTimeString('ru-RU')), 1000);
+  setInterval(renderCards, 10000); // гаснут свечи у тех, кто пропал
+  await loadRooms();
+}
+
+// ── комнаты ──
+async function loadRooms(select) {
+  const snap = await getDocs(collection(db, 'rooms'));
+  const rooms = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+  const sel = $('#room');
+  sel.innerHTML = rooms.length ? rooms.map(r => `<option value="${r.id}">${esc(r.title || r.id)}</option>`).join('') : '<option value="">комнат пока нет</option>';
+  const want = select || localStorage.getItem('zv-room');
+  if (want && rooms.some(r => r.id === want)) sel.value = want;
+  if (sel.value) watchRoom(sel.value);
+}
+$('#room').onchange = e => watchRoom(e.target.value);
+$('#newRoom').onclick = () => sheet(`<h2>Новая комната</h2><p>Комната — это отдельный мир: свои гости, свои секреты, своя хроника. Для прогона сделай «Репетицию», для эфира — «Эфир 27 декабря».</p>
+  <input class="t" placeholder="название" value="Эфир 27 декабря"><div class="row"><button class="plate ok">Создать</button></div>`, root => {
+  root.querySelector('.ok').onclick = async () => {
+    const id = 'r' + Date.now().toString(36);
+    await setDoc(roomRef(id), { title: root.querySelector('.t').value.trim() || 'Комната', phase: 'lobby', createdAt: serverTimestamp() });
+    closeSheet();
+    await loadRooms(id);
+    toast('Комната создана. Фаза: фойе.');
+  };
+});
+
+function watchRoom(id) {
+  unsub.forEach(u => u());
+  unsub = [];
+  room = id;
+  localStorage.setItem('zv-room', id);
+  Object.assign(S, { room: {}, players: {}, pub: {}, events: [], claims: {}, verdicts: {}, filter: null });
+  const keyed = s => Object.fromEntries(s.docs.map(d => [d.id, d.data()]));
+  unsub.push(onSnapshot(roomRef(id), s => { S.room = s.data() || {}; renderPhase(); }));
+  unsub.push(onSnapshot(col(id, 'players'), s => { S.players = keyed(s); renderCards(); renderFilters(); }));
+  unsub.push(onSnapshot(col(id, 'public'), s => { S.pub = keyed(s); renderCards(); }));
+  unsub.push(onSnapshot(col(id, 'claims'), s => { S.claims = keyed(s); renderClaims(); }));
+  unsub.push(onSnapshot(col(id, 'verdicts'), s => { S.verdicts = keyed(s); renderVerdicts(); }));
+  unsub.push(onSnapshot(query(col(id, 'events'), orderBy('at', 'desc'), limit(400)), s => { S.events = s.docs.map(d => ({ id: d.id, ...d.data() })); renderFeed(); renderCards(); }));
+}
+
+// ── фаза ──
+function renderPhase() {
+  document.querySelectorAll('#phases button').forEach(b => b.classList.toggle('on', b.dataset.phase === (S.room.phase || 'lobby')));
+}
+$('#phases').onclick = async e => {
+  const b = e.target.closest('button');
+  if (!b || !room) return;
+  await updateDoc(roomRef(room), { phase: b.dataset.phase, phaseAt: serverTimestamp() });
+  toast(`Фаза: ${b.textContent}`);
+};
+
+// ── труппа ──
+function lastAction(code) {
+  const ev = S.events.find(e => e.code === code && describe(e));
+  return ev ? `${time(ev.at)} · ${describe(ev)}` : 'пока тихо';
+}
+
+function renderCards() {
+  const codes = Object.keys(S.players).sort((a, b) => (S.players[a].kind === 'santa') - (S.players[b].kind === 'santa') || (S.players[a].name || '').localeCompare(S.players[b].name || ''));
+  $('#troupeCount').textContent = codes.length ? `· ${codes.length}` : '';
+  const now = Date.now();
+  $('#cards').innerHTML = codes.map(code => {
+    const pl = S.players[code], pub = S.pub[code] || {}, st = pl.state?.player || {};
+    const online = pub.seen?.toMillis && now - pub.seen.toMillis() < ONLINE_MS;
+    const shards = pub.shards ?? st.shards ?? 0;
+    const tags = [
+      !pl.claimedBy && 'код не открыт',
+      pub.abilityUsed && 'способность потрачена',
+      st.garland && 'гирлянда на шее',
+      st.banned?.until > now && `под ордером: ${locTitle(st.banned.location)}`,
+      pub.exposed && 'разоблачён в «Вестнике»',
+      st.blessing && `сделка с Афер: ${st.blessing}`,
+    ].filter(Boolean);
+    return `<article class="card${online ? ' online' : ''}${pl.kind === 'santa' ? ' santa' : ''}" data-code="${code}">
+      <div class="head"><i class="flame" title="${online ? 'в сети' : 'не в сети'}"></i><b>${esc(pl.name)}</b><span>${esc(roleTitle(pl.roleId, pl.kind))}</span><code>${code}</code></div>
+      ${pl.kind === 'santa' ? `<div class="where">${S.room.phase === 'vip' || S.room.phase === 'finale' ? 'в Депо' : 'ждёт поезда'}</div>` : `
+      <div class="where">${esc(locTitle(pub.location || pl.location))}</div>
+      <div class="stats"><span class="cand">${'<i class="lit"></i>'.repeat(Math.min(shards, CANDLES))}${'<i></i>'.repeat(Math.max(0, CANDLES - shards))}</span>
+        <span class="ld">свет ${pub.light ?? st.light ?? 0} · уголь ${pub.dark ?? st.dark ?? 0} · доверие Афер ${st.aferTrust ?? 0}</span></div>
+      <div class="items">${(pub.items || st.items || []).map(i => `<span title="${esc(i)}">${itemIcon(i)}</span>`).join('')}</div>`}
+      ${tags.length ? `<div class="tags">${tags.map(t => `<em>${esc(t)}</em>`).join('')}</div>` : ''}
+      <div class="last">${esc(lastAction(code))}</div>
+      <div class="acts">
+        <button data-a="dossier">Досье</button>
+        ${pl.kind === 'santa' ? '' : `<button data-a="whisper">Шёпот Афер</button><button data-a="gift">Подарок</button><button data-a="curse">Гирлянда</button><button data-a="move">Перенести</button>`}
+        <button data-a="link">Ссылка</button><button data-a="reset">Сбросить</button><button data-a="del" class="danger">Удалить</button>
+      </div></article>`;
+  }).join('') || '<p class="hint">Гостей пока нет. Добавь их внизу: каждому выдаётся свой код и ссылка.</p>';
+}
+
+$('#cards').onclick = e => {
+  const b = e.target.closest('button[data-a]');
+  if (!b) return;
+  const code = b.closest('.card').dataset.code;
+  ACTIONS[b.dataset.a]?.(code, b);
+};
+
+const link = code => `${location.origin}${location.pathname.replace(/director\.html$/, '')}?t=${encodeURIComponent(code)}`;
+const inbox = (code, msg) => addDoc(col(room, 'inbox', code, 'items'), { ...clean(msg), from: 'director', fromName: 'ведущая', at: serverTimestamp(), done: false });
+
+const ACTIONS = {
+  dossier: code => openDossier(code),
+  whisper: code => sheet(`<h2>Шёпот Афер → ${esc(S.players[code].name)}</h2>
+    <p>Медальон Афер начнёт звать игрока. Когда он нажмёт, Афер скажет это вслух на его стриме.</p>
+    <div class="presets">${['Слушай, у портье что-то есть в нагрудном кармане. Я видела.', 'Кто-то из соперников идёт за тобой по пятам. Поторопись.', 'Если отдашь мне одну вещь из шкатулки, подскажу короткий путь.', 'Твой чат сегодня подозрительно умный. Мне это нравится.'].map(t => `<button class="chip">${esc(t)}</button>`).join('')}</div>
+    <textarea class="t" rows="3" maxlength="280" placeholder="Что шепнёт Афер"></textarea><div class="row"><button class="plate ok">Шепнуть</button></div>`, root => {
+    root.querySelectorAll('.chip').forEach(c => (c.onclick = () => (root.querySelector('.t').value = c.textContent)));
+    root.querySelector('.ok').onclick = async () => {
+      const text = root.querySelector('.t').value.trim();
+      if (!text) return;
+      await inbox(code, { kind: 'whisper', text });
+      closeSheet(); toast('Афер шепчет.');
+    };
+  }),
+  gift: code => sheet(`<h2>Подарок → ${esc(S.players[code].name)}</h2>
+    <label>Предмет</label><select class="it"><option value="">без предмета</option>${Object.keys(ITEMS).map(i => `<option>${esc(i)}</option>`).join('')}</select>
+    <label><input type="checkbox" class="sh"> и осколок Звезды</label>
+    <input class="t" placeholder="текст телеграммы (необязательно)"><div class="row"><button class="plate ok">Отправить</button><button class="plate ghost take">Забрать предмет</button></div>`, root => {
+    root.querySelector('.ok').onclick = async () => {
+      const item = root.querySelector('.it').value, shard = root.querySelector('.sh').checked ? 1 : 0;
+      if (!item && !shard) return toast('Выбери предмет или осколок.');
+      await inbox(code, { kind: 'gift', item: item || null, shard, text: root.querySelector('.t').value.trim() || null });
+      closeSheet(); toast('Подарок отправлен.');
+    };
+    root.querySelector('.take').onclick = async () => {
+      const item = root.querySelector('.it').value;
+      if (!item) return toast('Выбери, какой предмет забрать.');
+      await inbox(code, { kind: 'take', item, text: root.querySelector('.t').value.trim() || null });
+      closeSheet(); toast('Предмет исчезнет из шкатулки.');
+    };
+  }),
+  curse: async code => { await inbox(code, { kind: 'curse' }); toast(`${S.players[code].name}: следующий выбор сделает случай.`); },
+  move: code => sheet(`<h2>Перенести ${esc(S.players[code].name)}</h2><p>Игрок окажется там, как только закончит текущую сцену.</p>
+    <select class="loc">${Object.entries(LOCATIONS).map(([id, l]) => `<option value="${id}">${esc(l.title)}</option>`).join('')}</select>
+    <input class="t" placeholder="объяснение в телеграмме (необязательно)"><div class="row"><button class="plate ok">Перенести</button></div>`, root => {
+    root.querySelector('.ok').onclick = async () => {
+      await inbox(code, { kind: 'move', location: root.querySelector('.loc').value, text: root.querySelector('.t').value.trim() || null });
+      closeSheet(); toast('Перенос отправлен.');
+    };
+  }),
+  link: async code => {
+    await navigator.clipboard?.writeText(link(code)).catch(() => {});
+    toast(`Ссылка скопирована: ${link(code)}`);
+  },
+  reset: (code, btn) => confirmTwice(btn, async () => {
+    await updateDoc(rdoc(room, 'players', code), { claimedBy: null });
+    toast('Код снова можно открыть на другом устройстве. Прогресс сохранён.');
+  }, 'ещё раз: отвязать устройство'),
+  del: (code, btn) => confirmTwice(btn, async () => {
+    const b = writeBatch(db);
+    b.delete(rdoc(room, 'players', code));
+    b.delete(rdoc(room, 'public', code));
+    b.delete(doc(db, 'seats', code));
+    await b.commit();
+    toast('Гость удалён.');
+  }, 'ещё раз: удалить навсегда'),
+};
+
+function confirmTwice(btn, fn, text) {
+  if (btn.dataset.armed) { delete btn.dataset.armed; return fn(); }
+  const old = btn.textContent;
+  btn.dataset.armed = '1';
+  btn.textContent = text;
+  setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = old; } }, 3500);
+}
+
+// ── приглашение ──
+async function newCode() {
+  for (let i = 0; i < 20; i++) {
+    const code = `${WORDS[Math.floor(Math.random() * WORDS.length)]}-${10 + Math.floor(Math.random() * 90)}`;
+    if (!(await getDoc(doc(db, 'seats', code))).exists()) return code;
+  }
+  throw new Error('не нашёл свободный код');
+}
+$('#gAdd').onclick = async () => {
+  if (!room) return toast('Сначала создай комнату.');
+  const name = $('#gName').value.trim();
+  if (!name) return toast('Впиши ник гостя.');
+  const role = $('#gRole').value;
+  const code = await newCode();
+  const b = writeBatch(db);
+  b.set(doc(db, 'seats', code), { room, createdAt: serverTimestamp() });
+  b.set(rdoc(room, 'players', code), {
+    name, roleId: role === 'santa' ? null : role, kind: role === 'santa' ? 'santa' : 'player',
+    claimedBy: null, state: null, location: null, createdAt: serverTimestamp(),
+  });
+  await b.commit();
+  $('#gName').value = '';
+  $('#gOut').innerHTML = `Код для ${esc(name)}: <b>${code}</b>. Ссылка: <a href="${link(code)}" target="_blank">${esc(link(code))}</a>`;
+  navigator.clipboard?.writeText(link(code)).catch(() => {});
+};
+
+// ── хроника ──
+function describe(ev) {
+  const d = ev.data || {};
+  const nm = c => S.players[c]?.name || c;
+  switch (ev.type) {
+    case 'scene_start': return SCENE_NAMES[ev.scene] ? `сцена: ${SCENE_NAMES[ev.scene]}` : null;
+    case 'choice': return `выбор «${d.prompt || d.id}» → ${d.text}${d.forced ? ' (решил случай)' : ''}`;
+    case 'give': return `получил(а): ${d.item}`;
+    case 'take': return `лишился(ась): ${d.item}`;
+    case 'shard': return `осколок Звезды +${d.n || 1}`;
+    case 'claim': return d.ok ? `забрал(а) секрет мира: ${SECRETS[d.item] || d.item}` : `опоздал(а): ${SECRETS[d.item] || d.item} уже у ${d.by || 'другого'}`;
+    case 'use_item': return d.ok ? `применил(а) «${d.item}» → ${d.spot}` : `пробовал(а) «${d.item}» на «${d.spot}», не вышло`;
+    case 'letter_sent': return `письмо → ${nm(d.to)}: «${d.text}»`;
+    case 'ability': return `способность «${{ ride: 'Подвезу', steal: 'Ловкость рук', parcel: 'Посылка', expose: 'Сенсация', warrant: 'Ордер' }[d.kind] || d.kind}» → ${nm(d.to)}${d.item ? ` (${d.item})` : ''}${d.location ? ` (${locTitle(d.location)})` : ''}`;
+    case 'inbox': return d.from === 'director' ? `получил(а) от ведущей ${INBOX_NAMES[d.kind] || d.kind}` : d.kind === 'letter' ? `получил(а) письмо от ${nm(d.from)}` : `получил(а) ${INBOX_NAMES[d.kind] || d.kind} от ${nm(d.from)}`;
+    case 'verdict': return `печать Деда Мороза: ${d.stamp} → ${nm(d.target)}`;
+    case 'ending': return `концовка: ${d.title || d.id}`;
+    default: return null;
+  }
+}
+
+function renderFilters() {
+  $('#filters').innerHTML = `<button class="${S.filter ? '' : 'on'}" data-f="">все</button>` +
+    Object.entries(S.players).map(([c, p]) => `<button class="${S.filter === c ? 'on' : ''}" data-f="${c}">${esc(p.name)}</button>`).join('');
+}
+$('#filters').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.filter = b.dataset.f || null; renderFilters(); renderFeed(); };
+
+function renderFeed() {
+  const rows = S.events.filter(e => !S.filter || e.code === S.filter).map(e => ({ e, t: describe(e) })).filter(r => r.t).slice(0, 200);
+  $('#feed').innerHTML = rows.map(({ e, t }) => `<div class="ev ${e.type}"><time>${time(e.at)}</time><b>${esc(e.name || S.players[e.code]?.name || e.code)}</b><span>${esc(t)}</span></div>`).join('') || '<p class="hint">Здесь появится каждый выбор гостей, их находки, письма и козни.</p>';
+}
+
+// ── машинерия ──
+const broadcast = msg => addDoc(col(room, 'broadcast'), { ...clean(msg), at: serverTimestamp() });
+document.querySelectorAll('[data-world]').forEach(b => (b.onclick = () => WORLD[b.dataset.world]()));
+const WORLD = {
+  blackout: async () => { await broadcast({ kind: 'blackout', sec: 60 }); toast('Блэкаут на 60 секунд.'); },
+  snowstorm: async () => { await broadcast({ kind: 'snowstorm', sec: 90 }); toast('Метель на 90 секунд.'); },
+  pigeon: () => {
+    const players = Object.entries(S.players).filter(([, p]) => p.kind !== 'santa');
+    sheet(`<h2>Голубь сливает</h2><p>Всем придёт телеграмма о том, где сейчас этот гость.</p>
+      <select class="who">${players.map(([c, p]) => `<option value="${c}">${esc(p.name)}</option>`).join('')}</select>
+      <textarea class="t" rows="2"></textarea><div class="row"><button class="plate ok">Отпустить голубя</button></div>`, root => {
+      const fillText = () => {
+        const c = root.querySelector('.who').value, pub = S.pub[c] || {};
+        root.querySelector('.t').value = `Голубь видел ${S.players[c]?.name}: ${locTitle(pub.location).toLowerCase()}. Осколков при себе: ${pub.shards || 0}.`;
+      };
+      root.querySelector('.who').onchange = fillText; fillText();
+      root.querySelector('.ok').onclick = async () => { await broadcast({ kind: 'pigeon', text: root.querySelector('.t').value.trim() }); closeSheet(); toast('Голубь полетел.'); };
+    });
+  },
+  tree: () => sheet(`<h2>Ёлку видели</h2>
+    <div class="presets">${['Ёлку видели на крышах: она пряталась за водонапорной башней.', 'Ёлка прошла по Улице Вывесок и оставила след из иголок к ломбарду.', 'Из подвала отеля доносится запах хвои. Кто-то видел там ветку.'].map(t => `<button class="chip">${esc(t)}</button>`).join('')}</div>
+    <textarea class="t" rows="2"></textarea><div class="row"><button class="plate ok">Разослать</button></div>`, root => {
+    root.querySelectorAll('.chip').forEach(c => (c.onclick = () => (root.querySelector('.t').value = c.textContent)));
+    root.querySelector('.ok').onclick = async () => { const t = root.querySelector('.t').value.trim(); if (!t) return; await broadcast({ kind: 'tree', text: t }); closeSheet(); toast('Слух пошёл.'); };
+  }),
+  telegram: () => sheet(`<h2>Телеграмма всем</h2><input class="h" value="ТЕЛЕГРАММА"><textarea class="t" rows="3" placeholder="текст"></textarea><div class="row"><button class="plate ok">Отправить всем</button></div>`, root => {
+    root.querySelector('.ok').onclick = async () => { const t = root.querySelector('.t').value.trim(); if (!t) return; await broadcast({ kind: 'telegram', head: root.querySelector('.h').value.trim() || 'ТЕЛЕГРАММА', text: t }); closeSheet(); toast('Телеграмма ушла.'); };
+  }),
+  train: async () => {
+    await updateDoc(roomRef(room), { phase: 'vip', phaseAt: serverTimestamp(), trainAt: serverTimestamp() });
+    await broadcast({ kind: 'train', text: 'Под городом загудел поезд. Дед Мороз едет за Звездой.' });
+    toast('Поезд прибывает. Фаза: «Поезд».');
+  },
+};
+
+function renderClaims() {
+  const list = Object.entries(S.claims);
+  $('#claims').innerHTML = list.length ? list.map(([item, c]) => `<div class="claim"><span>${itemIcon(SECRETS[item] || item)}</span><b>${esc(SECRETS[item] || item)}</b><em>${esc(c.name)} · ${time(c.at)}</em><button data-item="${esc(item)}">вернуть в мир</button></div>`).join('') : '<p class="hint">Пока никто ничего не забрал.</p>';
+}
+$('#claims').onclick = async e => {
+  const b = e.target.closest('button[data-item]');
+  if (!b) return;
+  await deleteDoc(rdoc(room, 'claims', b.dataset.item));
+  toast('Секрет снова свободен (у первого игрока предмет остаётся).');
+};
+function renderVerdicts() {
+  const list = Object.entries(S.verdicts);
+  $('#verdicts').innerHTML = list.length ? list.map(([code, v]) => `<div class="claim"><b>${esc(S.players[code]?.name || code)}</b><em>${esc(v.stamp)}${v.note ? ` · «${esc(v.note)}»` : ''}</em></div>`).join('') : '<p class="hint">Дед Мороз ещё не ставил печатей.</p>';
+}
+
+// ── досье ──
+async function openDossier(code) {
+  const pl = S.players[code];
+  const st = pl.state?.player || {};
+  const snap = await getDocs(query(col(room, 'events'), where('code', '==', code)));
+  const evs = snap.docs.map(d => d.data()).sort((a, b) => (a.at?.toMillis?.() || 0) - (b.at?.toMillis?.() || 0));
+  const choices = evs.filter(e => e.type === 'choice');
+  const vars = [
+    ['роль', roleTitle(pl.roleId, pl.kind)], ['где', locTitle(st.location)], ['зачем ему Звезда', { star: 'чтобы город загадывал желания', fame: 'ради славы', chat: 'отдаст желание чату' }[st.motive] || '—'],
+    ['доверие Афер', st.aferTrust ?? 0], ['сделка с Афер', st.blessing || '—'], ['осколки', st.shards || 0], ['свет / уголь', `${st.light || 0} / ${st.dark || 0}`],
+    ['реквизит', (st.items || []).join(', ') || '—'], ['секреты мира', Object.keys(st.secrets || {}).map(k => SECRETS[k] || k).join(', ') || '—'],
+    ['писем отправил', st.lettersSent || 0], ['способность', st.abilityUsed ? 'потрачена' : 'в запасе'], ['разоблачение', st.exposed || '—'],
+  ];
+  sheet(`<h2>Досье: ${esc(pl.name)}</h2>
+    <div class="row"><a class="plate ghost" target="_blank" href="index.html?watch=${encodeURIComponent(room + '/' + code)}${location.search.includes('emu') ? '&emu' : ''}">Смотреть его вступление</a></div>
+    <dl class="vars">${vars.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    <h3>Развилки</h3>
+    ${choices.map(e => `<div class="fork"><b>${esc(e.data.prompt || e.data.id)}</b>${(e.data.options || [{ id: e.data.picked, text: e.data.text }]).map(o => `<span class="${o.id === e.data.picked ? 'took' : ''}">${esc(o.text)}</span>`).join('')}${e.data.forced ? '<em>выбор сделал случай</em>' : ''}</div>`).join('') || '<p class="hint">Выборов пока не было.</p>'}
+    <h3>Вся история</h3>
+    <div class="feed small">${evs.map(e => ({ e, t: describe(e) })).filter(r => r.t).map(({ e, t }) => `<div class="ev"><time>${time(e.at)}</time><span>${esc(t)}</span></div>`).join('') || '<p class="hint">Пусто.</p>'}</div>`);
+}
+
+// ── листы и уведомления ──
+function sheet(html, init) {
+  const w = $('#sheet');
+  w.querySelector('.body').innerHTML = html;
+  w.classList.add('on');
+  init?.(w.querySelector('.body'));
+}
+function closeSheet() { $('#sheet').classList.remove('on'); }
+$('#sheet .x').onclick = closeSheet;
+$('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
+addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+let toastT;
+function toast(t) {
+  const el = $('#toast');
+  el.textContent = t;
+  el.classList.add('on');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => el.classList.remove('on'), 3800);
+}
+addEventListener('unhandledrejection', e => { console.error(e.reason); toast('Сервер не принял: ' + (e.reason?.code || e.reason?.message || 'ошибка')); });

@@ -11,11 +11,11 @@ export const hotelLocation = {
     set: 'hotelLobby',
     enter: 'hotel_enter',
     spots: [
-      { x: 650, y: 385, w: 330, h: 250, label: 'Портье', scene: 'porter' },
-      { x: 560, y: 150, w: 460, h: 215, label: 'Ключница', scene: 'keys' },
-      { x: 1380, y: 300, w: 440, h: 540, label: 'Ёлка без Звезды', scene: 'tree' },
-      { x: 140, y: 290, w: 300, h: 470, label: 'Лифт на крышу', scene: 'elevator' },
-      { x: 1130, y: 280, w: 200, h: 480, label: 'Выход на улицу', scene: 'door', kind: 'exit' },
+      { x: 620, y: 372, w: 340, h: 270, label: 'Портье', scene: 'porter' },
+      { x: 540, y: 118, w: 460, h: 244, label: 'Ключница', scene: 'keys' },
+      { x: 1430, y: 280, w: 420, h: 580, label: 'Ёлка без Звезды', scene: 'tree' },
+      { x: 110, y: 262, w: 300, h: 580, label: 'Лифт на крышу', scene: 'elevator' },
+      { x: 1150, y: 372, w: 200, h: 478, label: 'Выход на улицу', scene: 'door', kind: 'exit' },
     ],
   },
 };
@@ -134,6 +134,8 @@ export const hotelScenes = {
   // Разговор с Афер по кнопке. Первый раз — сделка с благословением (Диалог 2), потом подсказки.
   afer_hub: { id: 'afer_hub', beats: [
     ...AFER_IN,
+    // шёпот ведущей: Афер говорит его вслух на стриме игрока
+    { type: 'goto', to: 'whisper', when: 'player.whisper' },
     { type: 'goto', to: 'hints', when: 'player.blessing' },
     { type: 'line', who: 'afer', mood: 'smug', text: 'Звал? Отлично. У меня к тебе деловое предложение.' },
     { type: 'line', who: 'afer', mood: 'calm', text: 'Я могу тебя благословить. Одна подсказка в самый трудный момент. Но бесплатно ангелы не работают.' },
@@ -153,6 +155,11 @@ export const hotelScenes = {
     { type: 'line', who: 'afer', mood: 'think', when: 'player.porterDone && !player.treeSeen', text: 'А ёлку ты осмотрел? Со стороны всё видно лучше, чем изнутри.' },
     { type: 'line', who: 'afer', mood: 'calm', when: 'player.porterDone && player.treeSeen', text: 'В отеле ты всё нашёл. Дальше Улица Вывесок, дверь справа. И поторопись, другие уже бегают.' },
     { type: 'line', who: 'afer', mood: 'angry', when: "player.blessing == 'none'", text: 'И нет, благословения ты не получишь. Сам отказался.' },
+    { type: 'goto', to: 'bye' },
+    { label: 'whisper', type: 'line', who: 'afer', mood: 'think', remark: 'шёпотом', text: 'Тс-с. Слушай внимательно, повторять не буду.' },
+    { type: 'line', who: 'afer', mood: 'smug', remark: 'шёпотом', text: '{player.whisper}' },
+    { type: 'set', vars: { 'player.whisper': null } },
+    { type: 'add', vars: { 'player.aferTrust': 1 } },
     { label: 'bye', type: 'line', who: 'afer', mood: 'wave', text: 'Всё, лечу. Если что, кнопка с моим лицом наверху.' },
     ...AFER_OUT,
   ] },

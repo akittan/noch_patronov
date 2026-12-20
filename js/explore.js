@@ -1,85 +1,231 @@
 // Исследование локаций (point-and-click) поверх движка кат-сцен.
-// Локация: декорация + горячие точки. Клик по точке запускает маленькую сцену из битов.
-import { evalWhen, fill } from './cinema.js';
+// Локация: декорация + горячие точки. Клик по точке запускает сцену из битов.
+// Реквизит из шкатулки можно взять «в руку» и применить к точке: spot.uses = { 'Предмет': 'сцена' }.
+import { evalWhen, fill, esc } from './cinema.js';
+import { itemIcon, itemDesc } from './items.js';
+
+export const CANDLES = 5; // сколько осколков можно собрать за ночь
+
+const NOPE = [
+  'Это так не работает. Поверь ангелу, я пробовала всё.',
+  'Чат, вы серьёзно? Нет.',
+  'Интересная мысль. Неправильная, но интересная.',
+  'Если бы это сработало, я бы сама так сделала сто лет назад.',
+  'Убери. Пока никто не видел.',
+];
+
+const MAIL_SVG = `<svg viewBox="0 0 120 70"><defs><linearGradient id="tube" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8cd85"/><stop offset=".5" stop-color="#8a6a2a"/><stop offset="1" stop-color="#3e2c0c"/></linearGradient></defs>
+  <path d="M6 38 h80 a16 16 0 0 1 16 16 v14 h-18 v-12 h-78 Z" fill="url(#tube)"/><rect x="2" y="30" width="12" height="32" rx="2" fill="#5e4415"/>
+  <rect x="80" y="2" width="30" height="40" rx="4" fill="url(#tube)"/><circle cx="95" cy="20" r="9" fill="#170a08" stroke="#c9a24a" stroke-width="2"/><path d="M95 13 v7 l5 4" stroke="#e8cd85" stroke-width="2" fill="none"/></svg>`;
+
+function candelabra(n, lit) {
+  const xs = Array.from({ length: n }, (_, i) => 30 + i * (240 / (n - 1)));
+  let s = `<svg viewBox="0 0 300 150"><defs><linearGradient id="cdl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5e4415"/><stop offset=".5" stop-color="#e2c27a"/><stop offset="1" stop-color="#5e4415"/></linearGradient>
+    <radialGradient id="cdh"><stop offset="0" stop-color="#ffd98a" stop-opacity=".7"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient></defs>`;
+  s += `<path d="M150 146 v-36 M${xs[0]} 96 Q150 150 ${xs[n - 1]} 96" stroke="url(#cdl)" stroke-width="6" fill="none"/><path d="M120 146 h60 l-10 -10 h-40 Z" fill="url(#cdl)"/>`;
+  xs.forEach((x, i) => {
+    s += `<g class="${i < lit ? 'lit' : ''}"><circle class="c-halo" cx="${x}" cy="44" r="34" fill="url(#cdh)"/>
+      <path d="M${x} 112 V96" stroke="url(#cdl)" stroke-width="5"/><path d="M${x - 12} 96 h24 l-4 -6 h-16 Z" fill="url(#cdl)"/>
+      <rect x="${x - 6}" y="56" width="12" height="34" fill="${i < lit ? '#efe3c4' : '#8f8270'}"/><path d="M${x} 56 v-5" stroke="#222" stroke-width="1.5"/>
+      <path class="c-flame" d="M${x} 30 q8 12 0 20 q-8 -8 0 -20 Z" fill="#ffd27a"/></g>`;
+  });
+  return s + '</svg>';
+}
 
 export class Explorer {
-  constructor(cinema, { locations, scenes, onLocation = () => {} }) {
+  constructor(cinema, { locations, scenes, onLocation = () => {}, mail = null }) {
     this.cinema = cinema;
     this.locations = locations;
     this.scenes = scenes;
     this.onLocation = onLocation;
+    this.mail = mail;
+    if (mail) mail.ex = this;
     this.busy = false;
+    this.held = null;
+    this.fresh = new Set();
     const stage = cinema.el.stage;
+    this.stage = stage;
     stage.insertAdjacentHTML('beforeend', `
-      <div class="ex-hot"></div>
-      <div class="ex-hud">
-        <div class="ex-place"></div>
-        <div class="ex-shards" title="Осколки Звезды"></div>
-        <div class="ex-inv"></div>
-        <button class="ex-afer" title="Поговорить с Афер"><img src="assets/chars/afer-calm.png" alt=""><span>Афер</span></button>
+      <div class="ex-hot off"></div>
+      <div class="ex-torch"></div>
+      <div class="ex-hud off">
+        <div class="ex-sign"><small></small><b></b></div>
+        <div class="ex-candles"></div>
+        <div class="ex-box"></div>
+        <button class="ex-afer" title="Позвать Афер"><span class="oval"><img src="assets/chars/afer-soft.png" alt=""></span><span>позвать Афер</span></button>
+        ${mail ? `<button class="ex-mail" title="Пневмопочта">${MAIL_SVG}<span>пневмопочта</span></button>` : ''}
       </div>
-      <div class="ex-tip"></div>`);
+      <div class="ex-cursor"></div>
+      <div class="ex-telegram"><b></b><span></span></div>
+      <div class="ex-modal"></div>`);
+    const q = s => stage.querySelector(s);
     this.el = {
-      hot: stage.querySelector('.ex-hot'), hud: stage.querySelector('.ex-hud'), place: stage.querySelector('.ex-place'),
-      shards: stage.querySelector('.ex-shards'), inv: stage.querySelector('.ex-inv'), afer: stage.querySelector('.ex-afer'),
-      tip: stage.querySelector('.ex-tip'),
+      hot: q('.ex-hot'), hud: q('.ex-hud'), sign: q('.ex-sign'), candles: q('.ex-candles'), box: q('.ex-box'),
+      afer: q('.ex-afer'), mail: q('.ex-mail'), cursor: q('.ex-cursor'), telegram: q('.ex-telegram'), modal: q('.ex-modal'), torch: q('.ex-torch'),
     };
     this.el.afer.addEventListener('click', e => { e.stopPropagation(); this.talkAfer(); });
-    // беседа с Афер: какой диалог доступен сейчас, решает сцена afer_hub
+    this.el.mail?.addEventListener('click', e => { e.stopPropagation(); this.dropHeld(); this.mail.open(this); });
+    this.el.box.addEventListener('click', e => {
+      e.stopPropagation();
+      const b = e.target.closest('.prop');
+      if (!b) return;
+      const item = b.dataset.item;
+      this.held === item ? this.dropHeld() : this.hold(item);
+    });
+    // клик мимо точки с предметом в руке — положить обратно
+    stage.addEventListener('click', e => { if (this.held && !e.target.closest('.spot, .ex-box')) this.dropHeld(); });
+    stage.addEventListener('contextmenu', e => { if (this.held) { e.preventDefault(); this.dropHeld(); } });
+    addEventListener('keydown', e => { if (e.code === 'Escape' && this.held) this.dropHeld(); });
+    stage.addEventListener('mousemove', e => this.onMove(e));
+    cinema.onItems = (kind, item) => {
+      if (kind === 'give') this.fresh.add(item);
+      if (kind === 'take' && this.held === item) this.dropHeld();
+      if (kind === 'shard') this.freshShard = true;
+    };
   }
 
   get state() { return this.cinema.state; }
 
+  // координаты мыши в системе сцены 1920×1080
+  stagePoint(e) {
+    const r = this.stage.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * 1920, y: ((e.clientY - r.top) / r.height) * 1080 };
+  }
+
+  onMove(e) {
+    const p = this.stagePoint(e);
+    this.el.cursor.style.left = p.x - 35 + 'px';
+    this.el.cursor.style.top = p.y - 35 + 'px';
+    this.stage.style.setProperty('--mx', p.x + 'px');
+    this.stage.style.setProperty('--my', p.y + 'px');
+    if (this.busy || this.cinema.playing || this.raf) return;
+    this.raf = requestAnimationFrame(() => {
+      this.raf = null;
+      // лёгкий параллакс: картонки двигаются на разной глубине
+      const nx = p.x / 1920 - 0.5, ny = p.y / 1080 - 0.5;
+      this.cinema.setCam({ x: nx * 40, y: ny * 16, zoom: 1 });
+      this.el.hot.style.transform = `translate(${-nx * 40}px, ${-ny * 16}px)`;
+    });
+  }
+
   async go(id) {
     const loc = this.locations[id];
+    if (!loc) return;
+    this.dropHeld();
     this.here = id;
     this.state.player.location = id;
-    await this.cinema.run({ type: 'fade', to: 1, ms: 500 });
+    this.busy = true;
+    await this.cinema.curtain('close', 900);
     this.cinema.hideLine();
-    this.cinema.showSet({ name: loc.set, cam: loc.cam });
-    Object.values(this.cinema.actorEls).forEach(a => a.classList.remove('on'));
-    this.el.place.textContent = loc.title;
+    this.cinema.showSet({ name: loc.set, cam: { x: 0, y: 0, zoom: 1 } });
+    this.cinema.el.cam.querySelectorAll('[data-depth]').forEach(l => (l.style.transition = 'transform .6s ease-out'));
+    this.el.hot.style.transform = '';
+    this.cinema.hideActors();
+    this.cinema.el.snow.classList.toggle('on', !!loc.snow);
     this.render();
+    this.el.hot.classList.remove('off');
+    this.el.hud.classList.remove('off');
     this.onLocation(id);
-    await this.cinema.run({ type: 'fade', to: 0, ms: 700 });
+    await this.cinema.curtain('open', 1100);
+    this.busy = false;
     if (loc.enter && !this.state.player.seen?.[id]) {
       this.state.player.seen = { ...(this.state.player.seen || {}), [id]: true };
       await this.play(loc.enter);
     }
   }
 
+  // перерисовать декорацию (например, ключ исчез с крючка у всех)
+  refreshSet() {
+    if (!this.here || this.busy || this.cinema.playing) return;
+    const loc = this.locations[this.here];
+    this.cinema.showSet({ name: loc.set, cam: this.cinema.camState });
+    this.cinema.el.cam.querySelectorAll('[data-depth]').forEach(l => (l.style.transition = 'transform .6s ease-out'));
+    this.render();
+  }
+
   render() {
     const loc = this.locations[this.here];
-    const p = this.state.player;
-    this.el.hot.innerHTML = loc.spots
-      .filter(s => evalWhen(s.when, this.state))
-      .map((s, i) => `<button class="spot ${s.kind || ''}" data-i="${i}" style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px">
-        <span>${fill(s.label, this.state)}</span></button>`).join('');
-    this.visible = loc.spots.filter(s => evalWhen(s.when, this.state));
+    if (!loc) return;
+    const st = this.state, p = st.player;
+    this.visible = loc.spots.filter(s => evalWhen(s.when, st));
+    const banned = this.bannedLoc();
+    this.el.hot.innerHTML = this.visible.map((s, i) => {
+      const warrant = s.go && s.go === banned;
+      const locked = warrant || (s.locked && evalWhen(s.locked, st));
+      const label = warrant ? `${s.label}: опечатано ордером` : locked && s.lockedLabel ? s.lockedLabel : s.label;
+      return `<button class="spot ${s.kind || ''}${locked ? ' locked' : ''}" data-i="${i}" style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px"><span>${esc(fill(label, st))}</span></button>`;
+    }).join('');
     this.el.hot.querySelectorAll('.spot').forEach(b => b.addEventListener('click', e => {
       e.stopPropagation();
       this.use(this.visible[Number(b.dataset.i)]);
     }));
-    const shards = p.shards || 0;
-    this.el.shards.innerHTML = `<b>✦</b> ${shards}`;
-    this.el.inv.innerHTML = (p.items || []).map(it => `<span title="${it}">${ITEM_ICONS[it] || '•'} ${it}</span>`).join('');
+    this.el.sign.querySelector('small').textContent = loc.act || '';
+    this.el.sign.querySelector('b').textContent = loc.title;
+
+    const shards = Math.min(CANDLES, p.shards || 0);
+    this.el.candles.innerHTML = candelabra(CANDLES, shards) + `<div class="lbl">осколки Звезды: ${shards} из ${CANDLES}</div>`;
+    if (this.freshShard) { this.el.candles.classList.add('new'); setTimeout(() => this.el.candles.classList.remove('new'), 1600); this.freshShard = false; }
+
+    const items = p.items || [];
+    this.el.box.innerHTML = items.length
+      ? items.map(it => `<button class="prop${this.held === it ? ' held' : ''}${this.fresh.has(it) ? ' new' : ''}" data-item="${esc(it)}" aria-label="${esc(it)}">${itemIcon(it)}
+          <span class="tip"><b>${esc(it)}</b><i>${esc(itemDesc(it))}</i><em>${this.held === it ? 'нажми на предмет на сцене' : 'взять в руку'}</em></span></button>`).join('')
+      : '<span class="empty">шкатулка реквизита пуста</span>';
+    this.fresh.clear();
+    this.el.afer.classList.toggle('calling', !!p.aferCall);
+    this.mail?.render?.(this);
+  }
+
+  // «Ордер» соперника: место опечатано на время
+  bannedLoc() {
+    const b = this.state.player.banned;
+    return b && b.until > Date.now() ? b.location : null;
+  }
+
+  hold(item) {
+    this.held = item;
+    this.stage.classList.add('ex-holding');
+    this.el.cursor.innerHTML = itemIcon(item);
+    this.cinema.audio?.sfx('pick');
+    this.render();
+  }
+
+  dropHeld() {
+    if (!this.held) return;
+    this.held = null;
+    this.stage.classList.remove('ex-holding');
+    this.render();
   }
 
   async use(spot) {
     if (this.busy || !spot) return;
+    const st = this.state;
+    if (this.held) {
+      const item = this.held;
+      this.dropHeld();
+      const scene = spot.uses?.[item];
+      this.cinema.emit('use_item', { item, spot: spot.label, ok: !!scene });
+      if (scene) return this.play(scene);
+      return this.play({ id: 'nope', beats: [{ type: 'line', who: 'afer', mood: 'smug', text: NOPE[Math.floor(Math.random() * NOPE.length)] }] });
+    }
+    if (spot.go && spot.go === this.bannedLoc()) {
+      const b = st.player.banned;
+      return this.play({ id: 'warrant', beats: [{ type: 'narr', text: `На двери бумага с печатью: «Опечатано. Подпись: ${b.by}». Осталось ${Math.ceil((b.until - Date.now()) / 1000)} с.` }] });
+    }
+    if (spot.locked && evalWhen(spot.locked, st) && spot.lockedScene) return this.play(spot.lockedScene);
     if (spot.go) return this.go(spot.go);
     await this.play(spot.scene);
   }
 
-  async play(sceneId) {
-    const scene = this.scenes[sceneId];
-    if (!scene) return;
+  async play(sceneOrId) {
+    const scene = typeof sceneOrId === 'string' ? this.scenes[sceneOrId] : sceneOrId;
+    if (!scene || this.busy) return;
     this.busy = true;
     this.el.hot.classList.add('off');
     this.el.hud.classList.add('off');
     const next = await this.cinema.play(scene);
     this.cinema.hideLine();
-    Object.values(this.cinema.actorEls).forEach(a => a.classList.remove('on'));
+    this.cinema.hideActors();
     this.busy = false;
     this.el.hot.classList.remove('off');
     this.el.hud.classList.remove('off');
@@ -87,12 +233,31 @@ export class Explorer {
     if (next?.location) await this.go(next.location);
   }
 
-  talkAfer() { return this.play('afer_hub'); }
-}
+  talkAfer() {
+    this.dropHeld();
+    this.state.player.aferCall = false;
+    return this.play('afer_hub');
+  }
 
-export const ITEM_ICONS = {
-  'Золотой ключ': '🗝',
-  'Блёстки со Звезды': '✨',
-  'Благословение Афер': '😇',
-  'Визитка ломбарда': '🃏',
-};
+  // телеграмма сверху: события мира, письма, вмешательства ведущей
+  telegram(head, text, ms = 6500) {
+    const t = this.el.telegram;
+    t.querySelector('b').textContent = head;
+    t.querySelector('span').textContent = text;
+    t.classList.add('on');
+    this.cinema.audio?.sfx('page');
+    clearTimeout(this.tgTimer);
+    this.tgTimer = setTimeout(() => t.classList.remove('on'), ms);
+  }
+
+  // лист бумаги поверх сцены (почта, записки)
+  paper(html) {
+    const m = this.el.modal;
+    m.innerHTML = `<div class="paper"><button class="close" aria-label="Закрыть">✕</button>${html}</div>`;
+    m.classList.add('on');
+    const close = () => m.classList.remove('on');
+    m.querySelector('.close').onclick = e => { e.stopPropagation(); close(); };
+    m.onclick = e => { if (e.target === m) close(); };
+    return { root: m.querySelector('.paper'), close };
+  }
+}

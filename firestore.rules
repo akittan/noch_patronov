@@ -1,77 +1,89 @@
 rules_version = '2';
-// Правила доступа «Украденной Звезды».
-// Ведущая (aki) может всё. Игрок входит анонимно и «привязывает» свою личную ссылку (токен) к устройству.
-// Пишет только в свои документы, а секреты мира забирает по принципу «кто первый».
+// Правила доступа «Украденной Звезды», версия с комнатами.
+// Ведущая (aki) может всё. Гость входит анонимно по коду места и привязывает его к своему устройству.
+// Игрок пишет только в свои документы; чужим он может только положить капсулу в ящик.
 service cloud.firestore {
   match /databases/{db}/documents {
 
     function signedIn() { return request.auth != null; }
     function isAdmin() { return signedIn() && request.auth.uid == 'GUIjHYNrt8Qf5g8rDCQr3UIwlZu2'; }
-    function owns(token) {
-      return signedIn() && get(/databases/$(db)/documents/players/$(token)).data.claimedBy == request.auth.uid;
-    }
-    function gameOpen() {
-      return get(/databases/$(db)/documents/config/live).data.phase in ['play', 'vip'];
-    }
+    function seat(room, code) { return get(/databases/$(db)/documents/rooms/$(room)/players/$(code)).data; }
+    function owns(room, code) { return signedIn() && seat(room, code).claimedBy == request.auth.uid; }
+    function roomOpen(room) { return get(/databases/$(db)/documents/rooms/$(room)).data.phase in ['play', 'vip', 'finale']; }
+    function isSanta(room, code) { return owns(room, code) && seat(room, code).kind == 'santa'; }
 
-    // Состояние шоу: фаза (lobby, play, closed, vip, finale), таймер, вмешательства ведущей
-    match /config/{doc} {
-      allow read: if signedIn();
-      allow write: if isAdmin();
-    }
-
-    // Сценарии кат-сцен и их версии
-    match /scenes/{sceneId}/{rest=**} {
-      allow read: if signedIn();
-      allow write: if isAdmin();
-    }
-
-    // Игроки: документ создаёт ведущая. Ссылку можно открыть, только зная токен (list запрещён).
-    match /players/{token} {
+    // Код места → комната. Узнать комнату можно, только зная код (перечислить коды нельзя).
+    match /seats/{code} {
       allow get: if signedIn();
-      allow list: if isAdmin();
-      allow create, delete: if isAdmin();
-      // первое открытие ссылки привязывает её к устройству
-      allow update: if isAdmin()
-        || (signedIn() && resource.data.claimedBy == null
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimedBy', 'claimedAt'])
-            && request.resource.data.claimedBy == request.auth.uid)
-        || (owns(token) && gameOpen()
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'location', 'updatedAt', 'finished']));
+      allow list, write: if isAdmin();
     }
 
-    // Общий мир: публичная сводка (читают все, пишет ведущая)
-    match /world/{doc} {
+    match /rooms/{room} {
+      // фаза вечера, общий счёт — читают все гости, меняет только ведущая
       allow read: if signedIn();
       allow write: if isAdmin();
-    }
 
-    // Секреты и осколки: документ создаётся один раз, кто первый успел, того и секрет
-    match /claims/{itemId} {
-      allow read: if signedIn();
-      allow create: if owns(request.resource.data.by) && gameOpen()
-        && request.resource.data.keys().hasOnly(['by', 'at', 'name'])
-        && request.resource.data.at == request.time;
-      allow update, delete: if isAdmin();
-    }
+      // личное сохранение игрока
+      match /players/{code} {
+        allow get: if signedIn();
+        allow list, create, delete: if isAdmin();
+        allow update: if isAdmin()
+          // первое открытие кода привязывает его к устройству
+          || (signedIn() && resource.data.claimedBy == null
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimedBy', 'claimedAt'])
+              && request.resource.data.claimedBy == request.auth.uid)
+          || (owns(room, code) && roomOpen(room)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'location', 'updatedAt']));
+      }
 
-    // Пневмопочта: любой игрок может отправить капсулу другому, читает только получатель
-    match /inbox/{token}/items/{itemId} {
-      allow read: if isAdmin() || owns(token);
-      allow create: if gameOpen() && owns(request.resource.data.from)
-        && request.resource.data.keys().hasOnly(['from', 'kind', 'at', 'note'])
-        && request.resource.data.kind in ['sock', 'garland', 'gift']
-        && request.resource.data.at == request.time;
-      allow update: if owns(token) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['opened']);
-      allow delete: if isAdmin();
-    }
+      // витрина игрока: где он, осколки, реквизит. Читают все, пишет хозяин.
+      match /public/{code} {
+        allow read: if signedIn();
+        allow write: if isAdmin() || owns(room, code);
+      }
 
-    // Журнал сюжета (режиссёрский таймлайн): только добавлять, менять нельзя
-    match /story_events/{id} {
-      allow create: if owns(request.resource.data.token)
-        && request.resource.data.at == request.time;
-      allow read: if isAdmin();
-      allow update, delete: if false;
+      // секреты мира: кто первый создал документ, того и секрет
+      match /claims/{item} {
+        allow read: if signedIn();
+        allow create: if owns(room, request.resource.data.by) && roomOpen(room)
+          && request.resource.data.keys().hasOnly(['by', 'name', 'at'])
+          && request.resource.data.at == request.time;
+        allow update, delete: if isAdmin();
+      }
+
+      // ящик игрока: письма и способности соперников, вмешательства ведущей
+      match /inbox/{to}/items/{id} {
+        allow read: if isAdmin() || owns(room, to);
+        allow create: if isAdmin()
+          || (owns(room, request.resource.data.from) && roomOpen(room)
+              && request.resource.data.from != to
+              && request.resource.data.kind in ['letter', 'ride', 'steal', 'loot', 'loot_fail', 'parcel', 'expose', 'scoop', 'warrant']
+              && request.resource.data.keys().hasOnly(['from', 'fromName', 'kind', 'text', 'item', 'location', 'ms', 'at', 'done'])
+              && request.resource.data.done == false
+              && request.resource.data.at == request.time);
+        allow update: if isAdmin()
+          || (owns(room, to) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'doneAt']));
+        allow delete: if isAdmin();
+      }
+
+      // события для всех: блэкаут, метель, поезд
+      match /broadcast/{id} {
+        allow read: if signedIn();
+        allow write: if isAdmin();
+      }
+
+      // журнал сюжета: только добавлять, читает ведущая
+      match /events/{id} {
+        allow create: if owns(room, request.resource.data.code) && request.resource.data.at == request.time;
+        allow read, delete: if isAdmin();
+        allow update: if false;
+      }
+
+      // печати Деда Мороза
+      match /verdicts/{code} {
+        allow read: if signedIn();
+        allow write: if isAdmin() || (isSanta(room, request.resource.data.by) && roomOpen(room));
+      }
     }
   }
 }

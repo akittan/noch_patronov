@@ -3,22 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Украденная Звезда: вступление</title>
-  <meta name="claude:search" content="Превью сказочного вступления браузерной мини-игры «Украденная Звезда»: кат-сцена в ночном новогоднем городе, ангел-рассказчица, выбор игрока. Похоже на визуальную новеллу с кинокамерой, снегом и диалоговыми окнами.">
-  <link rel="stylesheet" href="css/game.css">
+  <title>Украденная Звезда</title>
+  <meta name="claude:search" content="Браузерная мини-игра «Украденная Звезда» для новогоднего Twitch-ивента: кукольный театр-вертеп в стиле готического Рождества, бумажные декорации ночного города и отеля «Полночь», ангел Афер Гопо, выборы картами Таро, шкатулка реквизита.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="css/theatre.css">
 </head>
 <body>
   <div id="game"></div>
   <div class="start">
-    <div class="start-card">
+    <div class="bill">
+      <div class="house">Гранд-отель «Полночь» представляетъ</div>
+      <div class="rule"></div>
       <h1>Украденная Звезда</h1>
-      <p>Новогодняя сказка. Включи звук.</p>
-      <label for="name">Как тебя зовут</label>
-      <input id="name" placeholder="ник стримера" autocomplete="off">
-      <label for="role">Кто ты в эту ночь</label>
-      <select id="role"></select>
-      <button id="go">Начать</button>
-      <div class="note">Превью вступления: выборы пока видны только тебе, общий сервер подключим после настройки Firebase.<br>Клик или пробел: дальше · удерживай Esc: пропустить · L: журнал</div>
+      <div class="genre">рождественская мистерия въ одинъ вечеръ: съ ангеломъ, крысой и Дедомъ Морозомъ</div>
+      <div class="rule"></div>
+      <div class="cast"><b>Въ главной роли</b><span class="you">вы</span></div>
+      <div class="form">
+        <label for="code">Код места из письма ведущей</label>
+        <input id="code" placeholder="например, ЗВЕЗДА-7К" autocomplete="off" spellcheck="false">
+        <div class="preview-only">
+          <label for="name">Или репетиция: ваше имя</label>
+          <input id="name" placeholder="ник стримера" autocomplete="off">
+          <label for="role">Роль</label>
+          <select id="role"></select>
+        </div>
+      </div>
+      <div class="msg"></div>
+      <button class="ticket" id="go"><small>входной билетъ</small>Войти в зал</button>
+      <div class="note">Включите звук. Клик или пробел: дальше · удерживайте Esc: пропустить сцену · цифры 1–4: выбрать карту</div>
     </div>
   </div>
   <div class="log"></div>
