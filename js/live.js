@@ -1,5 +1,6 @@
 // Живая связь игрока с комнатой: секреты мира, соперники, события ведущей, почта.
 // Всё, что приходит, применяется к состоянию игрока и сразу сохраняется на сервер.
+import { verdictScene, endingScene } from './scenes/depot.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -151,6 +152,17 @@ export function connectLive({ seat, state, cinema, explorer }) {
     await seat.markDone(it.id).catch(e => console.warn('markDone', e));
   }
 
+  // печати Деда Мороза и его последнее слово
+  seat.watchVerdicts(v => {
+    state.world.finale = v._finale || null;
+    const mine = v[seat.code];
+    if (!mine) return;
+    const key = `${mine.stamp}|${mine.note || ''}|${mine.gift || ''}`;
+    if (p.verdictKey === key) return;
+    p.verdictKey = key;
+    whenIdle(async () => { await explorer.play(verdictScene(mine)); save(); });
+  });
+
   // фаза вечера
   seat.watchRoom(room => {
     state.world.phase = room.phase;
@@ -161,9 +173,17 @@ export function connectLive({ seat, state, cinema, explorer }) {
         await cinema.run({ type: 'title', over: 'Занавес', text: 'Представление окончено', under: 'итоги объявят на шоу', hold: 600000 });
       });
     }
-    if (room.phase === 'vip' && !p.trainShown && explorer.onTrain) {
-      p.trainShown = true;
+    if ((room.phase === 'vip' || room.phase === 'finale') && !p.trainShown && explorer.onTrain) {
       whenIdle(() => explorer.onTrain());
+    }
+    if (room.phase === 'finale' && !p.endingShown) {
+      p.endingShown = true;
+      // ждём последнее слово Деда Мороза до 20 секунд, потом играем концовку
+      whenIdle(async () => {
+        for (let i = 0; i < 40 && !state.world.finale; i++) await wait(500);
+        await explorer.play(endingScene(state, state.world.finale));
+        save();
+      });
     }
   });
 

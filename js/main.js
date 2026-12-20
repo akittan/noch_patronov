@@ -1,7 +1,7 @@
 // Точка входа игрока: афиша → код места → вступление → исследование мира.
 import { Cinema } from './cinema.js';
 import { GameAudio } from './audio.js';
-import { nightCity, prologue, hotelLobby } from './sets.js';
+import { nightCity, prologue, hotelLobby, depot } from './sets.js';
 import { ROLES, ROLE_ORDER } from './roles.js';
 import { intro } from './scenes/intro.js';
 import { LOCATIONS, SCENES } from './world.js';
@@ -16,7 +16,7 @@ export const actors = {
 for (const [id, name, pitch] of [['porter', 'Портье', 0.7], ['pigeon', 'Голубь-информатор', 1.5], ['snowman', 'Снеговик-часовой', 0.8], ['tree', 'Ёлка', 1.1], ['santa', 'Дед Мороз', 0.6]]) {
   actors[id] = { name, pitch, html: `<div class="sprite npc ${id}"><img src="${C}${id}.png" alt="${name}"></div>` };
 }
-export const sets = { nightCity, storybook: prologue, prologue, hotelLobby };
+export const sets = { nightCity, storybook: prologue, prologue, hotelLobby, depot };
 
 // стартовый реквизит роли
 const ROLE_ITEM = { taxi: 'Ключи от такси', magician: 'Счастливая монета', courier: 'Посылка для Ёлки', reporter: 'Блокнот репортёра', excop: 'Полицейский значок' };
@@ -66,6 +66,7 @@ async function run(state, seat) {
     onLocation: id => seat?.save(state, id),
   });
   cinema.onTelegram = (h, t) => explorer.telegram(h, t);
+  explorer.onTrain = () => explorer.play('train_arrival');
   if (seat) (await import('./live.js')).connectLive({ seat, state, cinema, explorer });
 
   if (!state.player.done?.intro) {

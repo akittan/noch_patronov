@@ -456,3 +456,89 @@ export function hotelLobby(state) {
     layer(1, BW, 1080, mid, { shadow: 0.6, blur: 18, dy: 14, left: X }) +
     layer(1.15, BW, 1080, front, { shadow: 0.5, blur: 10, left: X }));
 }
+
+// ─────────────────────────────── ДЕПО ДЕДА МОРОЗА ───────────────────────────────
+// Ночное депо под стеклянным готическим сводом: паровоз в инее, часы, стена улик с красными нитями.
+export function depot(state) {
+  const r = rng(1225);
+  const X = -140, BW = 2200;
+  const p = state?.player || {}, w = state?.world || {};
+  const arrived = w.phase === 'vip' || w.phase === 'finale' || p.trainShown;
+
+  // свод из стекла и железа
+  let back = `<g transform="translate(${-X} 0)">`;
+  back += `<rect x="${X}" y="0" width="${BW}" height="1080" fill="#0a0a14"/>`;
+  back += `<rect x="${X}" y="0" width="${BW}" height="640" fill="url(#win-night)" opacity=".55"/>`;
+  for (let i = 0; i < 70; i++) back += `<circle cx="${(X + r() * BW).toFixed(0)}" cy="${(r() * 560).toFixed(0)}" r="${(0.8 + r() * 1.4).toFixed(1)}" fill="#e8e6f0" opacity="${(0.3 + r() * 0.5).toFixed(2)}"/>`;
+  back += glow(960, 180, 520, 260, 'cold');
+  for (let i = -1; i < 7; i++) {
+    const ax = i * 320;
+    back += `<path d="M${ax} 700 V300 Q${ax} 40 ${ax + 160} -20 Q${ax + 320} 40 ${ax + 320} 300 V700" stroke="#05060c" stroke-width="22" fill="none"/>`;
+    back += `<path d="M${ax + 40} 700 V320 Q${ax + 40} 90 ${ax + 160} 40 Q${ax + 280} 90 ${ax + 280} 320 V700" stroke="#05060c" stroke-width="6" fill="none"/>`;
+    for (let y = 120; y < 640; y += 80) back += `<path d="M${ax + 10} ${y} H${ax + 310}" stroke="#05060c" stroke-width="4"/>`;
+    back += `<path d="M${ax + 160} -20 V700" stroke="#05060c" stroke-width="5"/>`;
+  }
+  back += `<rect x="${X}" y="640" width="${BW}" height="440" fill="#120c10"/>`;
+  for (let y = 650; y < 860; y += 26) for (let x = X + ((y / 26) % 2) * 30; x < X + BW; x += 60) back += `<rect x="${x}" y="${y}" width="56" height="22" fill="#1b1015"/>`;
+  // вокзальные часы
+  back += `<g transform="translate(960 150)">${glow(0, 0, 130, 130, 'warm')}<circle r="86" fill="#05060c"/><circle r="76" fill="url(#pg-gold)"/><circle r="70" fill="#efe1bc"/>`;
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; back += `<path d="M${(Math.sin(a) * 56).toFixed(1)} ${(-Math.cos(a) * 56).toFixed(1)} L${(Math.sin(a) * 64).toFixed(1)} ${(-Math.cos(a) * 64).toFixed(1)}" stroke="#2a1608" stroke-width="${i % 3 ? 2 : 4}"/>`; }
+  back += `<path d="M0 0 L${(Math.sin(-0.17 * Math.PI) * 30).toFixed(1)} ${(-Math.cos(-0.17 * Math.PI) * 30).toFixed(1)}" stroke="#1a0b06" stroke-width="6" stroke-linecap="round"/>
+    <path d="M0 0 L${(Math.sin(0.67 * Math.PI) * 50).toFixed(1)} ${(-Math.cos(0.67 * Math.PI) * 50).toFixed(1)}" stroke="#1a0b06" stroke-width="3.5" stroke-linecap="round"/><circle r="5" fill="#a3141f"/>
+    <rect x="-130" y="96" width="260" height="34" fill="#170a08" stroke="#6e521c" stroke-width="2"/><text class="plaque" x="0" y="121" font-size="20" text-anchor="middle">ДЕПО «СЕВЕРЪ»</text></g>`;
+  back += '</g>';
+
+  // паровоз, Дед Мороз, стена улик
+  let mid = `<g transform="translate(${-X} 0)">`;
+  // клубы пара
+  mid += `<g class="steam">${[0, 1, 2, 3, 4].map(i => `<circle cx="${560 - i * 40}" cy="${300 - i * 55}" r="${50 + i * 22}" fill="#d8d6e0" opacity="${(0.35 - i * 0.05).toFixed(2)}" style="animation-delay:${-i * 0.8}s"/>`).join('')}</g>`;
+  // паровоз (вид сбоку, морда вправо)
+  mid += `${glow(930, 600, 240, 140, 'warm', 'flick')}
+    <path d="M-160 860 V470 H120 V400 H330 V470 H760 Q880 470 880 590 V760 H-160 Z" fill="#0c0a10"/>
+    <rect x="160" y="420" width="140" height="120" fill="url(#win-warm)" opacity=".8"/><path d="M230 420 V540 M160 480 H300" stroke="#0c0a10" stroke-width="6"/>
+    <path d="M520 470 V370 H600 V470 Z" fill="#0c0a10"/><path d="M505 370 H615 L600 340 H520 Z" fill="#0c0a10"/>
+    <path d="M420 470 Q460 420 500 470 Z" fill="#a3141f"/>
+    <rect x="340" y="560" width="500" height="22" fill="#a3141f"/><rect x="340" y="600" width="500" height="6" fill="#6e521c"/>
+    <circle cx="880" cy="580" r="34" fill="#fff1c4"/>${glow(900, 580, 260, 90, 'warm')}
+    <path d="M880 760 L960 860 H760 Z" fill="#0c0a10"/>`;
+  for (const [cx, rr] of [[40, 70], [230, 70], [470, 96], [700, 96]]) {
+    mid += `<circle cx="${cx}" cy="${860 - rr}" r="${rr}" fill="#5c0d16"/><circle cx="${cx}" cy="${860 - rr}" r="${rr - 12}" fill="#0c0a10"/><circle cx="${cx}" cy="${860 - rr}" r="12" fill="#c9a24a"/>`;
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; mid += `<path d="M${cx} ${860 - rr} l${(Math.cos(a) * (rr - 14)).toFixed(1)} ${(Math.sin(a) * (rr - 14)).toFixed(1)}" stroke="#5c0d16" stroke-width="5"/>`; }
+  }
+  mid += `<path d="M40 790 H700" stroke="#c9a24a" stroke-width="8"/>`;
+  mid += snowcap(r, -160, 470, 290, 10) + snowcap(r, 330, 470, 430, 10) + snowcap(r, 110, 400, 230, 10);
+  // иней на котле
+  for (let i = 0; i < 30; i++) mid += `<circle cx="${(340 + r() * 520).toFixed(0)}" cy="${(480 + r() * 260).toFixed(0)}" r="${(1 + r() * 2.4).toFixed(1)}" fill="#dfe6f5" opacity=".6"/>`;
+  // Дед Мороз на перроне (появляется, когда поезд прибыл)
+  if (arrived) mid += `${glow(1110, 560, 220, 240, 'cold')}<image href="assets/chars/santa.png" x="930" y="380" width="360" height="400" class="santa-npc"/>`;
+  else mid += `<text class="plaque" x="1100" y="640" font-size="26" text-anchor="middle" opacity=".7">ПЕРРОНЪ ПУСТЪ</text>`;
+  // стена улик
+  const suspects = [p.name, ...Object.values(w.rivals || {}).map(x => x.name)].filter(Boolean).slice(0, 6);
+  const wx = 1390, wy = 220, ww = 440, wh = 470;
+  mid += `<rect x="${wx - 16}" y="${wy - 16}" width="${ww + 32}" height="${wh + 32}" fill="url(#mahog)"/><rect x="${wx}" y="${wy}" width="${ww}" height="${wh}" fill="#6a4a2e"/>`;
+  for (let i = 0; i < 160; i++) mid += `<circle cx="${(wx + r() * ww).toFixed(0)}" cy="${(wy + r() * wh).toFixed(0)}" r="1.4" fill="#3e2a18" opacity=".6"/>`;
+  const cx = wx + ww / 2, cy = wy + wh / 2;
+  const pins = suspects.map((n, i) => { const a = (i / Math.max(1, suspects.length)) * Math.PI * 2 - Math.PI / 2; return [cx + Math.cos(a) * 160, cy + Math.sin(a) * 160, n]; });
+  for (const [x, y] of pins) mid += `<path d="M${cx} ${cy} L${x.toFixed(0)} ${y.toFixed(0)}" stroke="#c8141f" stroke-width="2.5"/>`;
+  mid += `<rect x="${cx - 54}" y="${cy - 54}" width="108" height="108" fill="#e9dcbc" transform="rotate(-4 ${cx} ${cy})"/><polygon points="${starPath(cx, cy - 6, 34, 11)}" fill="none" stroke="#6e521c" stroke-width="3" stroke-dasharray="4 4"/><text x="${cx}" y="${cy + 42}" font-size="15" text-anchor="middle" fill="#5c0d16" style="font-family:var(--hand)">где Звезда?</text>`;
+  pins.forEach(([x, y, n], i) => {
+    mid += `<g transform="rotate(${((i % 2 ? 1 : -1) * (2 + r() * 4)).toFixed(1)} ${x.toFixed(0)} ${y.toFixed(0)})"><rect x="${(x - 70).toFixed(0)}" y="${(y - 26).toFixed(0)}" width="140" height="52" fill="#efe3c4"/><text x="${x.toFixed(0)}" y="${(y + 7).toFixed(0)}" font-size="19" text-anchor="middle" fill="#2a1a12" style="font-family:var(--hand)">${esc(n)}</text></g><circle cx="${x.toFixed(0)}" cy="${(y - 24).toFixed(0)}" r="6" fill="#a3141f"/>`;
+  });
+  mid += `<rect x="${wx + 120}" y="${wy - 56}" width="200" height="30" fill="#170a08" stroke="#6e521c" stroke-width="2"/><text class="plaque" x="${wx + 220}" y="${wy - 34}" font-size="18" text-anchor="middle">СТЕНА УЛИКЪ</text>`;
+  mid += '</g>';
+
+  // перрон
+  let front = `<g transform="translate(${-X} 0)">`;
+  front += `<path d="M${X} 860 H${X + BW} V1080 H${X} Z" fill="#1a1416"/><rect x="${X}" y="852" width="${BW}" height="16" fill="#c9a24a" opacity=".7"/>`;
+  for (let x = X; x < X + BW; x += 120) front += `<path d="M${x} 868 V1080" stroke="#0f0a0c" stroke-width="3"/>`;
+  front += `<path d="${cut([[X, 1080], [X, 900], ...Array.from({ length: 24 }, (_, i) => [X + i * 100, 880 + r() * 30]), [X + BW, 900], [X + BW, 1080]], r, 3)}" fill="${SNOW}" opacity=".5"/>`;
+  front += lamp(-40, 1080, 560) + lamp(1900, 1080, 560, 'cold');
+  front += '</g>';
+
+  return mount('depot',
+    layer(0.6, BW, 1080, back, { shadow: 0, left: X }) +
+    layer(1, BW, 1080, mid, { shadow: 0.6, blur: 18, dy: 14, left: X }) +
+    layer(1.15, BW, 1080, front, { shadow: 0.4, blur: 10, left: X }));
+}
+
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }

@@ -227,6 +227,7 @@ export class Explorer {
     this.cinema.hideLine();
     this.cinema.hideActors();
     this.busy = false;
+    if (this.state.player.ended) return; // занавес опущен навсегда
     this.el.hot.classList.remove('off');
     this.el.hud.classList.remove('off');
     this.render();

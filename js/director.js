@@ -11,7 +11,7 @@ import { LOCATIONS, SCENES, SCENE_NAMES, SECRETS, INBOX_NAMES } from './world.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ONLINE_MS = 45000;
-const SANTA_READY = false; // глава Деда Мороза в сборке
+const SANTA_READY = true;
 const CANDLES = 5;
 const WORDS = ['ВОРОН', 'СВЕЧА', 'КОМЕТА', 'ЛУНА', 'ГОЛУБЬ', 'ПОЕЗД', 'КЛЮЧ', 'ФОНАРЬ', 'БУБЕН', 'МЕТЕЛЬ', 'САНИ', 'ИНЕЙ', 'ВЕРТЕП', 'ШПИЛЬ', 'ОМЕЛА'];
 const roleTitle = (id, kind) => (kind === 'santa' ? 'Дед Мороз' : ROLES[id]?.title || id || '');
@@ -251,7 +251,7 @@ function describe(ev) {
     case 'letter_sent': return `письмо → ${nm(d.to)}: «${d.text}»`;
     case 'ability': return `способность «${{ ride: 'Подвезу', steal: 'Ловкость рук', parcel: 'Посылка', expose: 'Сенсация', warrant: 'Ордер' }[d.kind] || d.kind}» → ${nm(d.to)}${d.item ? ` (${d.item})` : ''}${d.location ? ` (${locTitle(d.location)})` : ''}`;
     case 'inbox': return d.from === 'director' ? `получил(а) от ведущей ${INBOX_NAMES[d.kind] || d.kind}` : d.kind === 'letter' ? `получил(а) письмо от ${nm(d.from)}` : `получил(а) ${INBOX_NAMES[d.kind] || d.kind} от ${nm(d.from)}`;
-    case 'verdict': return `печать Деда Мороза: ${d.stamp} → ${nm(d.target)}`;
+    case 'verdict': return `получил(а) печать: ${STAMP_NAMES[d.stamp] || d.stamp}${d.note ? ` · «${d.note}»` : ''}`;
     case 'ending': return `концовка: ${d.title || d.id}`;
     default: return null;
   }
@@ -313,9 +313,14 @@ $('#claims').onclick = async e => {
   await deleteDoc(rdoc(room, 'claims', b.dataset.item));
   toast('Секрет снова свободен (у первого игрока предмет остаётся).');
 };
+const STAMP_NAMES = { gift: 'Подарок', coal: 'Уголь', keeper: 'Хранитель Звезды' };
+const FINALE_NAMES = { return: 'Звезда возвращается на Ёлку', north: 'Звезда уезжает на Север', keeper: 'Звезду доверили Хранителю' };
 function renderVerdicts() {
-  const list = Object.entries(S.verdicts);
-  $('#verdicts').innerHTML = list.length ? list.map(([code, v]) => `<div class="claim"><b>${esc(S.players[code]?.name || code)}</b><em>${esc(v.stamp)}${v.note ? ` · «${esc(v.note)}»` : ''}</em></div>`).join('') : '<p class="hint">Дед Мороз ещё не ставил печатей.</p>';
+  const list = Object.entries(S.verdicts).filter(([code]) => code !== '_finale');
+  const fin = S.verdicts._finale;
+  const rows = list.map(([code, v]) => `<div class="claim"><b>${esc(S.players[code]?.name || code)}</b><em>${esc(STAMP_NAMES[v.stamp] || v.stamp)}${v.gift ? ` + «${esc(v.gift)}»` : ''}${v.note ? ` · «${esc(v.note)}»` : ''}</em></div>`);
+  if (fin) rows.push(`<div class="claim"><b>Последнее слово</b><em>${esc(FINALE_NAMES[fin.choice] || fin.choice)}${fin.keeperName ? ` · ${esc(fin.keeperName)}` : ''}</em></div>`);
+  $('#verdicts').innerHTML = rows.length ? rows.join('') : '<p class="hint">Дед Мороз ещё не ставил печатей.</p>';
 }
 
 // ── досье ──

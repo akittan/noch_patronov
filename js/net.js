@@ -107,6 +107,7 @@ export class Seat {
       items: (p.items || []).slice(0, 20),
       abilityUsed: !!p.abilityUsed, ending: p.ending ?? null,
       exposed: p.exposed ?? null, status: p.status ?? null,
+      trust: p.aferTrust || 0, gave: p.gave ?? null, gaveChoice: p.gaveChoice ?? null, verdict: p.verdict ?? null,
       ...extra,
     };
   }

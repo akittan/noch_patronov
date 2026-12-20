@@ -38,7 +38,7 @@ export function createMail(seat, state) {
       const now = Date.now();
       const ab = ABILITIES[p.roleId];
       const letters = (p.letters || []).slice(-5).reverse();
-      const locOpts = Object.entries(ex.locations).map(([id, l]) => `<option value="${id}">${esc(l.title)}</option>`).join('');
+      const locOpts = Object.entries(ex.locations).filter(([, l]) => !l.vipOnly).map(([id, l]) => `<option value="${id}">${esc(l.title)}</option>`).join('');
       const rivalOpts = rivals.map(([c, r]) => `<option value="${c}">${esc(r.name)}</option>`).join('');
       const { root, close } = ex.paper(`
         <h2>Пневмопочта «Полночи»</h2>
