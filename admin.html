@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Диспетчерская · Украденная Звезда</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=IBM+Plex+Mono:wght@400;600&family=Inter:wght@400;600&display=swap">
+  <style>
+    :root { --bg: #0c1118; --panel: #151d28; --line: #263244; --ink: #eef1f5; --mute: #8b97a8; --gold: #c9a24a; --red: #d9475a; --green: #4fb477; }
+    * { box-sizing: border-box; min-width: 0; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 Inter, system-ui, sans-serif; }
+    header { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+    header h1 { margin: 0; font: 800 24px 'Playfair Display'; color: var(--gold); flex: 1; }
+    main { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; padding: 16px 20px; }
+    @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
+    section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+    h2 { margin: 0 0 12px; font: 700 18px 'Playfair Display'; }
+    button, input, select { font: inherit; font-size: 15px; border-radius: 8px; border: 1px solid var(--line); background: #0f1620; color: var(--ink); padding: 9px 12px; min-height: 40px; }
+    button { cursor: pointer; background: #1e2836; }
+    button:hover { border-color: var(--gold); }
+    button.on { background: var(--gold); color: #1b1512; border-color: var(--gold); font-weight: 600; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    td, th { text-align: left; padding: 8px 6px; border-top: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--mute); font-weight: 600; border-top: 0; }
+    .mono { font-family: 'IBM Plex Mono', monospace; font-size: 12px; }
+    .mute { color: var(--mute); }
+    .ok { color: var(--green); } .bad { color: var(--red); }
+    #feed { max-height: 70vh; overflow: auto; }
+    #feed div { padding: 6px 0; border-top: 1px solid var(--line); }
+    .login { max-width: 380px; margin: 12vh auto; display: grid; gap: 10px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="login" id="login">
+    <h1 style="font:800 30px 'Playfair Display';color:var(--gold);margin:0">Диспетчерская</h1>
+    <p class="mute">Вход для ведущей: почта и пароль из Firebase.</p>
+    <input id="email" type="email" placeholder="почта" autocomplete="username">
+    <input id="pass" type="password" placeholder="пароль" autocomplete="current-password">
+    <button id="enter">Войти</button>
+    <div id="loginErr" class="bad"></div>
+  </div>
+
+  <div id="app" class="hidden">
+    <header>
+      <h1>Диспетчерская</h1>
+      <span class="mute">Фаза игры:</span>
+      <div class="row" id="phases"></div>
+      <button id="out">Выйти</button>
+    </header>
+    <main>
+      <section>
+        <h2>Игроки</h2>
+        <div class="row" style="margin-bottom:12px">
+          <input id="pName" placeholder="ник стримера">
+          <select id="pRole"></select>
+          <button id="add">Добавить</button>
+        </div>
+        <table><thead><tr><th>Игрок</th><th>Роль</th><th>Статус</th><th></th></tr></thead><tbody id="players"></tbody></table>
+      </section>
+      <section>
+        <h2>Журнал сюжета</h2>
+        <div id="feed" class="mono"></div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module">
+    {
+      const net = await import('./js/net.js');
+      const { ROLES, ROLE_ORDER } = await import('./js/roles.js');
+      const { db, doc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, serverTimestamp, query, orderBy, limit, ADMIN_UID } = net;
+      const $ = id => document.getElementById(id);
+      const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+      const PHASES = [['lobby', 'Ожидание'], ['play', 'Игра идёт'], ['closed', 'Игра закрыта'], ['vip', 'VIP-глава'], ['finale', 'Финал']];
+      const base = location.href.replace(/admin\.html.*$/, '');
+
+      $('pRole').innerHTML = ROLE_ORDER.map(k => `<option value="${k}">${esc(ROLES[k].title)}</option>`).join('');
+
+      async function enterApp(user) {
+        if (user.uid !== ADMIN_UID) { $('loginErr').textContent = 'Этот аккаунт не ведущей.'; await net.signOutUser(); return; }
+        $('login').classList.add('hidden');
+        $('app').classList.remove('hidden');
+
+        onSnapshot(doc(db, 'config', 'live'), s => {
+          const phase = s.data()?.phase || 'lobby';
+          $('phases').innerHTML = PHASES.map(([k, t]) => `<button data-p="${k}" class="${k === phase ? 'on' : ''}">${t}</button>`).join('');
+        });
+        $('phases').onclick = e => {
+          const p = e.target.dataset?.p;
+          if (p) setDoc(doc(db, 'config', 'live'), { phase: p, changedAt: serverTimestamp() }, { merge: true });
+        };
+
+        onSnapshot(collection(db, 'players'), snap => {
+          const rows = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+          $('players').innerHTML = rows.map(p => {
+            const link = `${base}?t=${encodeURIComponent(p.id)}`;
+            const st = p.claimedBy ? (p.state?.player?.done?.intro ? '<span class="ok">прошёл вступление</span>' : '<span class="ok">ссылка открыта</span>') : '<span class="mute">не открывал</span>';
+            return `<tr><td><b>${esc(p.name)}</b><div class="mono mute">${esc(link)}</div></td><td>${esc(ROLES[p.roleId]?.title)}</td><td>${st}${p.location ? `<div class="mute">${esc(p.location)}</div>` : ''}</td>
+              <td class="row"><button data-copy="${esc(link)}">Копировать ссылку</button><button data-reset="${esc(p.id)}">Сбросить</button><button data-del="${esc(p.id)}">Удалить</button></td></tr>`;
+          }).join('') || '<tr><td colspan="4" class="mute">Пока никого. Добавь стримеров выше.</td></tr>';
+        });
+
+        $('players').onclick = async e => {
+          const b = e.target.closest('button');
+          if (!b) return;
+          if (b.dataset.copy) { try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Скопировано'; } catch { b.textContent = 'Скопируй вручную'; } }
+          if (b.dataset.reset) await updateDoc(doc(db, 'players', b.dataset.reset), { claimedBy: null, claimedAt: null, state: null, location: null });
+          if (b.dataset.del && b.dataset.armed) await deleteDoc(doc(db, 'players', b.dataset.del));
+          else if (b.dataset.del) { b.dataset.armed = 1; b.textContent = 'Точно удалить?'; }
+        };
+
+        $('add').onclick = async () => {
+          const name = $('pName').value.trim();
+          if (!name) return;
+          const bytes = crypto.getRandomValues(new Uint8Array(9));
+          const token = Array.from(bytes, x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
+          await setDoc(doc(db, 'players', token), { name, roleId: $('pRole').value, order: Date.now(), claimedBy: null, createdAt: serverTimestamp() });
+          $('pName').value = '';
+        };
+
+        onSnapshot(query(collection(db, 'story_events'), orderBy('at', 'desc'), limit(80)), snap => {
+          $('feed').innerHTML = snap.docs.map(d => {
+            const e = d.data();
+            const t = e.at?.toDate?.().toLocaleTimeString('ru') ?? '';
+            const what = e.type === 'choice' ? `выбор «${esc(e.data?.text)}»` : e.type === 'set' ? esc(JSON.stringify(e.data)) : esc(e.type);
+            return `<div><span class="mute">${t}</span> <b>${esc(e.snapshot?.name || e.token)}</b> · ${esc(e.scene)} · ${what}</div>`;
+          }).join('') || '<div class="mute">Пока пусто.</div>';
+        });
+      }
+
+      $('enter').onclick = async () => {
+        $('loginErr').textContent = '';
+        try { await enterApp(await net.signInAdmin($('email').value.trim(), $('pass').value)); }
+        catch (e) { $('loginErr').textContent = 'Не вышло войти: ' + (e.code || e.message); }
+      };
+      $('out').onclick = async () => { await net.signOutUser(); location.reload(); };
+      const u = await net.waitUser();
+      if (u && !u.isAnonymous) enterApp(u);
+    }
+  </script>
+</body>
+</html>

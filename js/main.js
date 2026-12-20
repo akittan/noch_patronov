@@ -39,21 +39,68 @@ function onEvent(ev) {
 }
 
 const roleSel = document.querySelector('#role');
-roleSel.innerHTML = ROLE_ORDER.map(k => `<option value="${k}">${ROLES[k].title}</option>`).join('');
-if (params.get('name')) document.querySelector('#name').value = params.get('name');
-if (params.get('role') && ROLES[params.get('role')]) roleSel.value = params.get('role');
+const startCard = document.querySelector('.start-card');
+const goBtn = document.querySelector('#go');
+const token = params.get('t');
 
-document.querySelector('#go').addEventListener('click', async () => {
-  audio.unlock();
-  const name = document.querySelector('#name').value.trim() || 'путник';
-  const role = ROLES[roleSel.value];
-  document.querySelector('.start').remove();
-  const state = {
-    player: { name, roleId: roleSel.value, roleTitle: role.title, roleIntro: role.intro, roleWhere: role.where, aferTrust: 0 },
+function makeState(name, roleId, saved) {
+  const role = ROLES[roleId] || ROLES.taxi;
+  return saved || {
+    player: { name, roleId, roleTitle: role.title, roleIntro: role.intro, roleWhere: role.where, aferTrust: 0 },
     world: { shards: 0 },
     rel: {},
   };
-  const cinema = new Cinema(document.querySelector('#game'), { state, onEvent, audio, actors, sets });
+}
+
+async function run(state, link) {
+  document.querySelector('.start').remove();
+  const onEv = ev => {
+    onEvent(ev);
+    if (!link || ev.type === 'line') return;
+    link.log(ev);
+    if (ev.type === 'choice' || ev.type === 'set' || ev.type === 'scene_end') link.save(state, ev.scene);
+  };
+  const cinema = new Cinema(document.querySelector('#game'), { state, onEvent: onEv, audio, actors, sets });
   await cinema.play(intro);
+  state.player.done = { ...(state.player.done || {}), intro: true };
+  if (link) { link.save(state, 'hotel'); await link.flush(); }
   logEl.textContent += '\nКонец вступления. Состояние: ' + JSON.stringify(state.player, null, 1) + '\n';
-});
+}
+
+if (token) {
+  // Игра по личной ссылке: имя и роль задаёт ведущая в Диспетчерской
+  startCard.querySelectorAll('label, input, select').forEach(e => e.remove());
+  const hello = startCard.querySelector('p');
+  hello.textContent = 'Открываю твою ссылку…';
+  goBtn.disabled = true;
+  try {
+    const { PlayerLink, watchConfig } = await import('./net.js');
+    const link = new PlayerLink(token);
+    const data = await link.claim();
+    const role = ROLES[data.roleId] || ROLES.taxi;
+    let phase = 'lobby';
+    const update = () => {
+      const open = phase === 'play' || phase === 'vip';
+      hello.innerHTML = `Привет, <b></b>! Сегодня ночью ты ${role.title}.<br>` +
+        (open ? 'Включи звук и жми «Начать».' : phase === 'closed' ? 'Игра уже закончилась. Итоги на шоу!' : 'Игра откроется в 18:40. Страница сама обновится.');
+      hello.querySelector('b').textContent = data.name;
+      goBtn.disabled = !open;
+    };
+    watchConfig(c => { phase = c.phase; update(); });
+    goBtn.onclick = () => {
+      audio.unlock();
+      run(makeState(data.name, data.roleId, data.state), link);
+    };
+  } catch (e) {
+    hello.textContent = e.message || 'Не получилось подключиться к серверу.';
+    console.error(e);
+  }
+} else {
+  roleSel.innerHTML = ROLE_ORDER.map(k => `<option value="${k}">${ROLES[k].title}</option>`).join('');
+  if (params.get('name')) document.querySelector('#name').value = params.get('name');
+  if (params.get('role') && ROLES[params.get('role')]) roleSel.value = params.get('role');
+  goBtn.onclick = () => {
+    audio.unlock();
+    run(makeState(document.querySelector('#name').value.trim() || 'путник', roleSel.value), null);
+  };
+}
