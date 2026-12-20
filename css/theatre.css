@@ -512,3 +512,45 @@ button { font: inherit; color: inherit; }
 .cn-set .ratshadow { animation: flick 5s infinite; }
 .cn-set .eltrain { animation: eltrain 26s linear infinite; }
 @keyframes eltrain { from { transform: translateX(-900px); } to { transform: translateX(2600px); } }
+
+/* ── упаковочный стол ── */
+.ex-boxes { position: absolute; right: 300px; bottom: 8px; width: 170px; height: 96px; border: 0; background: none; cursor: pointer; text-align: center; }
+.ex-boxes svg { width: 80px; height: 64px; filter: drop-shadow(0 6px 8px #000); }
+.ex-boxes span { display: block; font: 18px var(--hand); color: var(--smoke); }
+.ex-boxes:hover svg { transform: translateY(-6px) rotate(-3deg); transition: transform .2s; }
+.paper:has(.bx-table) { width: 1240px; }
+.bx-table { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; margin-top: 14px; }
+.bx-card { padding: 16px 22px 18px; background: #efe1bd; box-shadow: inset 0 0 0 2px #b39a6a; display: flex; flex-direction: column; gap: 8px; }
+.bx-card .bx-svg { width: 110px; height: 100px; align-self: center; }
+.bx-card b { font: 400 30px var(--title); color: var(--velvet); text-align: center; }
+.bx-card label { font: 20px var(--hand); color: #6b4a30; display: flex; flex-direction: column; gap: 2px; }
+.bx-card .desc { font: italic 22px/1.3 var(--text); min-height: 58px; margin: 2px 0; }
+.bx-card .status { font: 20px var(--hand); color: var(--velvet); min-height: 26px; margin: 0; }
+.bx-card .stamp-btn { align-self: center; }
+
+/* ── распаковка ── */
+.bx-open { position: absolute; inset: 0; z-index: 19; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 50%, #1a070bf0, #050203f8 70%); animation: trIn .5s ease-out; }
+.bx-stage { position: relative; width: 900px; height: 680px; display: grid; place-items: center; }
+.bx-open .bx-svg { position: absolute; bottom: 40px; width: 440px; height: 400px; filter: drop-shadow(0 30px 40px #000); }
+.bx-open .bx-lid { transition: transform 1s cubic-bezier(.3,1.6,.5,1); transform-box: view-box; transform-origin: 200px 60px; }
+.bx-open:not(.opened) .bx-svg { animation: boxShake .18s infinite alternate; }
+@keyframes boxShake { from { transform: rotate(-2deg); } to { transform: rotate(2deg) translateY(-4px); } }
+.bx-open.opened .bx-lid { transform: translate(260px, -260px) rotate(38deg); opacity: .0; transition: transform 1s, opacity 1s .6s; }
+.bx-card-in { position: absolute; top: 30px; width: 620px; padding: 30px 40px 34px; text-align: center; color: #2a1a12; background: #e6d6b2;
+  box-shadow: inset 0 0 0 2px #b39a6a, inset 0 0 0 8px #e6d6b2, inset 0 0 0 9px #b39a6a, 0 30px 60px #000; opacity: 0; transform: translateY(260px) scale(.6); transition: transform 1s .5s cubic-bezier(.2,1.4,.4,1), opacity .6s .5s; }
+.bx-open.opened .bx-card-in { opacity: 1; transform: none; }
+.bx-card-in small { display: block; font: 22px var(--hand); letter-spacing: 4px; text-transform: uppercase; color: var(--blood); }
+.bx-open.gift .bx-card-in small { color: #14402a; }
+.bx-card-in b { display: block; font: 400 64px var(--title); color: var(--velvet); margin: 6px 0; }
+.bx-card-in p { font: 30px/1.35 var(--text); margin: 0 0 12px; }
+.bx-card-in blockquote { margin: 12px 0; font: italic 26px var(--text); color: #5c3a20; }
+.bx-card-in em { display: block; font: 22px var(--hand); color: #6b4a30; }
+.bx-close { position: absolute; right: 90px; bottom: 100px; border: 0; padding: 12px 26px; font: 22px var(--hand); color: var(--bone); background: #2a1d16; cursor: pointer; }
+
+/* ── конверт Афер ── */
+.envelope { position: relative; margin-top: 20px; padding: 40px 50px; background: #d8c597; box-shadow: inset 0 0 0 2px #a7906a; cursor: pointer; user-select: none; }
+.envelope .env-seal { position: absolute; left: 50%; top: -34px; transform: translateX(-50%); width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center;
+  font: 400 40px var(--title); color: #f3d6c0; background: radial-gradient(circle at 40% 35%, #c8141f, #5c0d16 70%); box-shadow: 0 6px 10px #0006; }
+.envelope .env-secret { font: 28px/1.45 var(--text); filter: blur(15px); transition: filter .15s; }
+.envelope:active .env-secret { filter: none; }
+.envelope .env-secret i { color: var(--velvet); }

@@ -150,3 +150,15 @@ h3 { margin: 22px 0 10px; font: 400 20px var(--title); color: var(--gold); }
 
 .toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 120px); z-index: 30; max-width: 90vw; padding: 12px 26px; font: 19px var(--hand); color: var(--bone); background: #3a070d; box-shadow: inset 0 0 0 1px var(--gold), 0 10px 30px #000; transition: transform .35s cubic-bezier(.3,1.4,.5,1); word-break: break-all; }
 .toast.on { transform: translate(-50%, 0); }
+
+/* крот и коробки */
+#mole .claim { grid-template-columns: auto 1fr; }
+.boxes { display: grid; gap: 8px; }
+.bx-row { display: grid; gap: 4px; padding: 6px 0; border-bottom: 1px dotted #6e521c66; }
+.bx-row > b { font-size: 17px; }
+.bx-item { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 15px; }
+.bx-item.curse span { color: #ff9a8a; }
+.bx-item.gift span { color: #a8e0b0; }
+.bx-item button { border: 0; padding: 4px 10px; font: inherit; color: var(--bone, #efe3c4); background: #5c0d16; cursor: pointer; }
+.bx-item button:hover { background: #a3141f; }
+.bx-item em { color: #9d8f84; }

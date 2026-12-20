@@ -29,5 +29,5 @@ export const TRIAL_NAMES = { sign: 'вывеска', scale: 'весы ломба
 export const INBOX_NAMES = {
   whisper: 'шёпот Афер', gift: 'подарок', take: 'пропажу', curse: 'гирлянду на шею', move: 'перенос', play: 'сцену',
   letter: 'письмо', ride: 'такси', steal: 'ловкость рук', loot: 'добычу', loot_fail: 'пустую добычу', parcel: 'тикающую посылку',
-  expose: 'статью в «Вестнике»', scoop: 'сенсацию', warrant: 'ордер',
+  expose: 'статью в «Вестнике»', scoop: 'сенсацию', warrant: 'ордер', box: 'коробку на распаковку',
 };

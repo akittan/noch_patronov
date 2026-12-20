@@ -75,11 +75,13 @@ async function run(state, seat) {
 
   let mail = null;
   if (seat) mail = (await import('./mail.js')).createMail(seat, state);
+  const boxes = seat ? (await import('./boxes.js')).createBoxes(seat, state) : null;
   const explorer = new Explorer(cinema, {
-    locations: LOCATIONS, scenes: SCENES, mail,
+    locations: LOCATIONS, scenes: SCENES, mail, boxes,
     onLocation: id => seat?.save(state, id),
   });
   cinema.onTelegram = (h, t) => explorer.telegram(h, t);
+  if (seat) cinema.readMole = () => seat.readMole();
   // правда из подвала: разослать всем соперникам по пневмопочте
   cinema.onTruth = async () => {
     if (!seat) return;

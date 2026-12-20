@@ -1,6 +1,8 @@
 // Живая связь игрока с комнатой: секреты мира, соперники, события ведущей, почта.
 // Всё, что приходит, применяется к состоянию игрока и сразу сохраняется на сервер.
 import { verdictScene, endingScene } from './scenes/depot.js';
+import { envelopeScene } from './scenes/mole.js';
+import { showBox, BOX_CONTENT } from './boxes.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -92,6 +94,17 @@ export function connectLive({ seat, state, cinema, explorer }) {
         cinema.audio?.sfx('train');
         explorer.telegram('ПОЕЗД ДЕДА МОРОЗА', ev.text || 'Где-то под городом загудел поезд. Он идёт за Звездой.', 10000);
         break;
+      case 'box': {
+        if (ev.to === seat.code) break; // у самого получателя коробка открывается целиком
+        const v = BOX_CONTENT[ev.content];
+        explorer.telegram('РАСПАКОВКА', `${ev.toName} открывает коробку. Внутри ${v?.kind === 'curse' ? 'проклятие' : 'подарок'}: «${v?.name || ev.content}». Кто прислал?`, 9000);
+        break;
+      }
+      case 'box_reveal':
+        explorer.telegram('ОТПРАВИТЕЛЬ', ev.guessed
+          ? `Чат угадал: коробку для ${ev.toName} прислал(а) ${ev.fromName}.${ev.curse ? ' Проклятие возвращается к отправителю!' : ''}`
+          : `Чат ${ev.toName} не угадал. Отправитель останется тайной до финала.`, 9000);
+        break;
       default:
         explorer.telegram(ev.head || 'ТЕЛЕГРАММА', ev.text || '');
     }
@@ -136,6 +149,11 @@ export function connectLive({ seat, state, cinema, explorer }) {
       case 'play':
         whenIdle(() => explorer.play(it.scene));
         break;
+      case 'box':
+        // распаковка в эфире: ведущая нажала «Открыть»
+        p.boxes = [...(p.boxes || []), { content: it.content, note: it.note || '', fromAfer: !!it.fromAfer }];
+        showBox(cinema.el.stage, it, cinema.audio);
+        break;
       case 'letter':
         (p.letters ||= []).push({ from: it.from, fromName: it.fromName, text: it.text, at: Date.now() });
         p.unread = (p.unread || 0) + 1;
@@ -166,6 +184,12 @@ export function connectLive({ seat, state, cinema, explorer }) {
   // фаза вечера
   seat.watchRoom(room => {
     state.world.phase = room.phase;
+    state.world.moleOpen = room.moleOpen || 0;
+    // конверты Афер: у всех одновременно, у опоздавших сразу после входа
+    if (room.moleOpen && p.envelopeRound !== room.moleOpen && p.envelopeQueued !== room.moleOpen && room.phase !== 'closed') {
+      p.envelopeQueued = room.moleOpen;
+      whenIdle(async () => { await explorer.play(envelopeScene(room.moleOpen)); save(); });
+    }
     if (room.phase === 'closed' && !p.closedShown) {
       p.closedShown = true;
       whenIdle(async () => {

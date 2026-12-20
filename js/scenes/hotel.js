@@ -140,6 +140,7 @@ export const hotelScenes = {
   // Разговор с Афер по кнопке. Первый раз — сделка с благословением (Диалог 2), потом подсказки.
   afer_hub: { id: 'afer_hub', beats: [
     ...AFER_IN,
+    { type: 'add', vars: { 'player.aferTalks': 1 } },
     // шёпот ведущей: Афер говорит его вслух на стриме игрока
     { type: 'goto', to: 'whisper', when: 'player.whisper' },
     { type: 'goto', to: 'hints', when: 'player.blessing' },

@@ -218,10 +218,15 @@ export const streetScenes = {
       if (p.secrets?.goldkey) p.rumor2 = 'Про золотой ключ я знаю. Он у тебя. Я никому не скажу. Кроме тех, кто даст леденец.';
       else if (w.takenBy?.goldkey) p.rumor2 = `Золотой ключ с ключницы утащил(а) ${w.takenBy.goldkey}. Ключ от подвала ломбарда, между прочим.`;
       else p.rumor2 = 'На ключнице в отеле висит золотой ключ. От подвала ломбарда. Беги, пока не сняли.';
+      // улика про крота: кто чаще всех «шепчется» с ангелом (у крота след от конверта)
+      const talker = [...rivals].sort((a, b) => (b.aferTalks || 0) - (a.aferTalks || 0))[0];
+      p.rumor3 = w.moleOpen && talker && (talker.aferTalks || 0) > 0
+        ? `И про конверты Афер. Чаще всех с ангелом шепчется ${talker.name}. Подозрительно часто, курлык.`
+        : 'И бесплатно, по дружбе: в полночь над крышами шла ёлка. Пешком. В шубе. Я в ту ночь много клевал, но такое не забудешь.';
     } },
     { type: 'line', who: 'pigeon', text: '{player.rumor1}' },
     { type: 'line', who: 'pigeon', text: '{player.rumor2}' },
-    { type: 'line', who: 'pigeon', text: 'И бесплатно, по дружбе: в полночь над крышами шла ёлка. Пешком. В шубе. Я в ту ночь много клевал, но такое не забудешь.' },
+    { type: 'line', who: 'pigeon', text: '{player.rumor3}' },
     { type: 'set', vars: { 'player.clues.pigeon': true } },
   ] },
 

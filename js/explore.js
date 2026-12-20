@@ -18,6 +18,9 @@ const MAIL_SVG = `<svg viewBox="0 0 120 70"><defs><linearGradient id="tube" x1="
   <path d="M6 38 h80 a16 16 0 0 1 16 16 v14 h-18 v-12 h-78 Z" fill="url(#tube)"/><rect x="2" y="30" width="12" height="32" rx="2" fill="#5e4415"/>
   <rect x="80" y="2" width="30" height="40" rx="4" fill="url(#tube)"/><circle cx="95" cy="20" r="9" fill="#170a08" stroke="#c9a24a" stroke-width="2"/><path d="M95 13 v7 l5 4" stroke="#e8cd85" stroke-width="2" fill="none"/></svg>`;
 
+const BOXES_SVG = `<svg viewBox="0 0 80 70"><path d="M8 30 h64 v36 h-64 Z" fill="#5c0d16"/><path d="M4 18 h72 v14 h-72 Z" fill="#7a1420"/><path d="M34 18 h12 v48 h-12 Z" fill="#c9a24a"/>
+  <path d="M40 18 C22 0 16 14 38 17 M40 18 C58 0 64 14 42 17" stroke="#e8cd85" stroke-width="4" fill="none"/></svg>`;
+
 function candelabra(n, lit) {
   const xs = Array.from({ length: n }, (_, i) => 30 + i * (240 / (n - 1)));
   let s = `<svg viewBox="0 0 300 150"><defs><linearGradient id="cdl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5e4415"/><stop offset=".5" stop-color="#e2c27a"/><stop offset="1" stop-color="#5e4415"/></linearGradient>
@@ -33,12 +36,13 @@ function candelabra(n, lit) {
 }
 
 export class Explorer {
-  constructor(cinema, { locations, scenes, onLocation = () => {}, mail = null }) {
+  constructor(cinema, { locations, scenes, onLocation = () => {}, mail = null, boxes = null }) {
     this.cinema = cinema;
     this.locations = locations;
     this.scenes = scenes;
     this.onLocation = onLocation;
     this.mail = mail;
+    this.boxes = boxes;
     if (mail) mail.ex = this;
     this.busy = false;
     this.held = null;
@@ -54,6 +58,7 @@ export class Explorer {
         <div class="ex-box"></div>
         <button class="ex-afer" title="Позвать Афер"><span class="oval"><img src="assets/chars/afer-soft.png" alt=""></span><span>позвать Афер</span></button>
         ${mail ? `<button class="ex-mail" title="Пневмопочта">${MAIL_SVG}<span>пневмопочта</span></button>` : ''}
+        ${boxes ? `<button class="ex-boxes" title="Упаковочный стол">${BOXES_SVG}<span>упаковать коробки</span></button>` : ''}
       </div>
       <div class="ex-cursor"></div>
       <div class="ex-telegram"><b></b><span></span></div>
@@ -61,10 +66,11 @@ export class Explorer {
     const q = s => stage.querySelector(s);
     this.el = {
       hot: q('.ex-hot'), hud: q('.ex-hud'), sign: q('.ex-sign'), candles: q('.ex-candles'), box: q('.ex-box'),
-      afer: q('.ex-afer'), mail: q('.ex-mail'), cursor: q('.ex-cursor'), telegram: q('.ex-telegram'), modal: q('.ex-modal'), torch: q('.ex-torch'),
+      afer: q('.ex-afer'), mail: q('.ex-mail'), boxes: q('.ex-boxes'), cursor: q('.ex-cursor'), telegram: q('.ex-telegram'), modal: q('.ex-modal'), torch: q('.ex-torch'),
     };
     this.el.afer.addEventListener('click', e => { e.stopPropagation(); this.talkAfer(); });
     this.el.mail?.addEventListener('click', e => { e.stopPropagation(); this.dropHeld(); this.mail.open(this); });
+    this.el.boxes?.addEventListener('click', e => { e.stopPropagation(); this.dropHeld(); this.boxes.open(this); });
     this.el.box.addEventListener('click', e => {
       e.stopPropagation();
       const b = e.target.closest('.prop');

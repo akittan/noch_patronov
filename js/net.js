@@ -60,7 +60,11 @@ export class Seat {
     if (!seat.exists()) throw new Error('Такого кода нет. Проверьте буквы и цифры: код есть в письме ведущей.');
     this.room = seat.data().room;
     this.ref = rdoc(this.room, 'players', this.code);
-    const snap = await getDoc(this.ref).catch(e => { throw friendly(e); });
+    const snap = await getDoc(this.ref).catch(e => {
+      // чужое место сервер не показывает вовсе: значит, код уже привязан к другому устройству
+      if (e?.code === 'permission-denied') throw new Error('Этот код уже открыт на другом устройстве или в другом браузере. Ведущая может его сбросить.');
+      throw friendly(e);
+    });
     if (!snap.exists()) throw new Error('Место есть, но комната закрыта. Напишите ведущей.');
     const data = snap.data();
     if (!data.claimedBy) {
@@ -108,7 +112,7 @@ export class Seat {
       abilityUsed: !!p.abilityUsed, ending: p.ending ?? null,
       exposed: p.exposed ?? null, status: p.status ?? null,
       trust: p.aferTrust || 0, gave: p.gave ?? null, gaveChoice: p.gaveChoice ?? null, verdict: p.verdict ?? null,
-      debt: p.debt || 0, knowsTruth: p.knowsTruth ?? null, truthChoice: p.truthChoice ?? null, treeTold: !!p.treeTold,
+      aferTalks: p.aferTalks || 0, debt: p.debt || 0, knowsTruth: p.knowsTruth ?? null, truthChoice: p.truthChoice ?? null, treeTold: !!p.treeTold,
       ...extra,
     };
   }
@@ -171,6 +175,30 @@ export class Seat {
   watchBroadcast(cb) {
     return onSnapshot(query(col(this.room, 'broadcast'), orderBy('at', 'desc'), limit(20)), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))));
   }
+  // тайна крота: документ читается, только если крот — ты. Иначе сервер отказывает, и это тоже ответ
+  async readMole() {
+    try {
+      const s = await getDoc(rdoc(this.room, 'hidden', 'mole'));
+      return s.exists() && s.data().by === this.code ? s.data() : null;
+    } catch (e) {
+      if (e?.code === 'permission-denied') return null;
+      throw e;
+    }
+  }
+
+  // упаковочный стол: две коробки на игрока, перепаковать можно, пока ведущая не открыла
+  packBox(n, { to, content, note }) {
+    return setDoc(rdoc(this.room, 'boxes', `${this.code}_${n}`), { from: this.code, fromName: this.data.name, to, content, note: String(note || '').slice(0, 160), at: serverTimestamp() });
+  }
+  async myBoxes() {
+    const out = {};
+    for (const n of [1, 2]) {
+      const s = await getDoc(rdoc(this.room, 'boxes', `${this.code}_${n}`)).catch(() => null);
+      if (s?.exists()) out[n] = s.data();
+    }
+    return out;
+  }
+
   watchVerdicts(cb) { return onSnapshot(col(this.room, 'verdicts'), s => cb(Object.fromEntries(s.docs.map(d => [d.id, d.data()])))); }
   setVerdict(target, verdict) {
     return setDoc(rdoc(this.room, 'verdicts', target), { ...clean(verdict), by: this.code, at: serverTimestamp() });

@@ -25,7 +25,8 @@ service cloud.firestore {
 
       // личное сохранение игрока
       match /players/{code} {
-        allow get: if signedIn();
+        // чужое сохранение не прочитать: там тайны (например, задание крота)
+        allow get: if isAdmin() || (signedIn() && (resource == null || resource.data.claimedBy == null || resource.data.claimedBy == request.auth.uid));
         allow list, create, delete: if isAdmin();
         allow update: if isAdmin()
           // первое открытие кода привязывает его к устройству
@@ -63,6 +64,28 @@ service cloud.firestore {
               && request.resource.data.at == request.time);
         allow update: if isAdmin()
           || (owns(room, to) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'doneAt']));
+        allow delete: if isAdmin();
+      }
+
+      // тайны вечера: крот Афер. Назначает только ведущая, свою тайну видит только сам игрок
+      match /hidden/{item} {
+        allow get: if isAdmin() || (resource != null && owns(room, resource.data.by));
+        allow list, write: if isAdmin();
+      }
+
+      // коробки с подарками и проклятиями: у каждого две, отправителя видит ведущая и Дед Мороз
+      match /boxes/{id} {
+        allow create: if owns(room, request.resource.data.from) && roomOpen(room)
+          && id in [request.resource.data.from + '_1', request.resource.data.from + '_2']
+          && request.resource.data.to != request.resource.data.from
+          && request.resource.data.keys().hasOnly(['from', 'fromName', 'to', 'content', 'note', 'at'])
+          && request.resource.data.note.size() <= 160
+          && request.resource.data.at == request.time;
+        allow update: if isAdmin() || (owns(room, resource.data.from) && roomOpen(room) && !('opened' in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['to', 'content', 'note', 'at'])
+          && request.resource.data.at == request.time);
+        allow get: if isAdmin() || owns(room, resource.data.from);
+        allow list: if isAdmin();
         allow delete: if isAdmin();
       }
 
