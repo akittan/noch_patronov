@@ -26,14 +26,15 @@ export const intro = {
 
     // появляется Афер Гопо
     { type: 'sfx', name: 'halo' },
-    { type: 'actor', id: 'afer', show: true, at: { x: 1520, y: 0 }, scale: 1, float: true, ms: 1400 },
-    { type: 'line', who: 'afer', voice: 'intro_06', text: 'Ой. Ты меня видишь? Отлично, значит, ты тоже не спишь.' },
-    { type: 'line', who: 'afer', voice: 'intro_07', text: 'Я Афер Гопо, ангел-хранитель этой ночи. Работа простая: смотреть, чтобы Звезда горела до утра.' },
+    { type: 'actor', id: 'afer', show: true, mood: 'fly', at: { x: 1500, y: 190 }, scale: 1, float: true, ms: 1400 },
+    { type: 'actor', id: 'afer', mood: 'calm', ms: 10 },
+    { type: 'line', who: 'afer', mood: 'wave', voice: 'intro_06', text: 'Ой. Ты меня видишь? Отлично, значит, ты тоже не спишь.' },
+    { type: 'line', who: 'afer', mood: 'calm', voice: 'intro_07', text: 'Я Афер Гопо, ангел-хранитель этой ночи. Работа простая: смотреть, чтобы Звезда горела до утра.' },
     { type: 'line', who: 'afer', voice: 'intro_08', mood: 'smug', text: 'Сто лет подряд я справлялась идеально. Ну, почти идеально. Ну, никто не жаловался.' },
 
     // полночь
     { type: 'cam', to: { x: 2220, y: -180, zoom: 1.25 }, ms: 2600 },
-    { type: 'actor', id: 'afer', at: { x: 1600, y: 0 }, ms: 600, async: true },
+    { type: 'actor', id: 'afer', at: { x: 1600, y: 190 }, ms: 600, async: true },
     { type: 'call', fn: c => c.root.querySelector('#clock-hands')?.classList.add('midnight') },
     { type: 'sfx', name: 'clock' },
     { type: 'narr', voice: 'intro_09', auto: 3400, text: 'Часы на башне пробили полночь.' },
@@ -49,11 +50,11 @@ export const intro = {
 
     // персональное: роль игрока
     { type: 'cam', to: { x: 1150, y: 150, zoom: 1.1 }, ms: 1800 },
-    { type: 'actor', id: 'afer', mood: 'think', at: { x: 1480, y: 0 } },
-    { type: 'line', who: 'afer', voice: 'intro_13', text: 'Так. Кто тут у нас. {player.name}, {player.roleTitle}.' },
+    { type: 'actor', id: 'afer', mood: 'think', at: { x: 1480, y: 190 } },
+    { type: 'line', who: 'afer', mood: 'think', voice: 'intro_13', text: 'Так. Кто тут у нас. {player.name}, {player.roleTitle}.' },
     { type: 'line', who: 'afer', text: '{player.roleIntro}' },
     { type: 'line', who: 'afer', mood: 'smug', text: '{player.roleWhere} Совпадение? У ангелов не бывает совпадений.' },
-    { type: 'line', who: 'afer', voice: 'intro_14', text: 'Сегодня Звезду ищешь не только ты. По городу уже бегают другие. Кто найдёт осколки первым, тот и забирает.' },
+    { type: 'line', who: 'afer', mood: 'calm', voice: 'intro_14', text: 'Сегодня Звезду ищешь не только ты. По городу уже бегают другие. Кто найдёт осколки первым, тот и забирает.' },
 
     // Диалог 1: мотив (влияет на доверие Афер и на ивент)
     { type: 'line', who: 'afer', mood: 'think', voice: 'intro_15', text: 'Прежде чем я тебя благословлю, скажи честно. Зачем тебе Звезда?' },
@@ -72,7 +73,8 @@ export const intro = {
     { type: 'actor', id: 'afer', mood: 'soft', when: "player.motive == 'chat'" },
     { type: 'line', who: 'afer', when: "player.motive == 'chat'", text: 'Отдать желание своему чату? Смело. Надеюсь, они не загадают что-нибудь ужасное.' },
 
-    { type: 'line', who: 'afer', voice: 'intro_16', text: 'Начни с отеля. Портье что-то видел. Он всегда что-то видит, у него больше нет век.' },
+    { type: 'line', who: 'afer', mood: 'wave', voice: 'intro_16', text: 'Начни с отеля. Портье что-то видел. Он всегда что-то видит, у него больше нет век.' },
+    { type: 'actor', id: 'afer', mood: 'fly', ms: 10 },
     { type: 'actor', id: 'afer', show: false, ms: 900, async: true },
     { type: 'sfx', name: 'whoosh' },
     { type: 'cam', to: { x: 1890, y: 300, zoom: 2.2 }, ms: 2400 },

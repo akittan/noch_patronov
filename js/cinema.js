@@ -246,11 +246,22 @@ export class Cinema {
     if (b.at) el.style.setProperty('--x', b.at.x + 'px'), el.style.setProperty('--y', (b.at.y ?? 0) + 'px');
     if (b.scale) el.style.setProperty('--s', b.scale);
     if (b.flip != null) el.style.setProperty('--flip', b.flip ? -1 : 1);
-    if (b.mood) el.dataset.mood = b.mood;
+    if (b.mood) this.setMood(b.id, b.mood);
     if (b.show === true) { el.classList.add('on'); }
     if (b.show === false) { el.classList.remove('on'); }
     if (b.float != null) el.classList.toggle('float', b.float);
     if (!b.async && !this.skipping) return wait(ms);
+  }
+
+  // эмоция персонажа: меняет спрайт, если у него есть набор эмоций
+  setMood(id, mood) {
+    const el = this.actorEls[id];
+    const def = this.actorDefs[id];
+    if (!el) return;
+    el.dataset.mood = mood;
+    const src = def?.moods?.[mood];
+    const img = el.querySelector('img');
+    if (src && img && !img.src.endsWith(src)) img.src = src;
   }
 
   async fade(b) {
@@ -309,13 +320,15 @@ export class Cinema {
     const def = this.actorDefs[b.who] || { name: b.who };
     const text = fill(b.text, this.state);
     this.el.name.textContent = fill(b.name || def.name, this.state);
-    this.el.portrait.innerHTML = def.portrait ? `<img src="${def.portrait}" alt="">` : '';
+    if (b.mood) this.setMood(b.who, b.mood);
+    const mood = this.actorEls[b.who]?.dataset.mood;
+    const face = def.moods?.[mood] || def.portrait;
+    this.el.portrait.innerHTML = face ? `<img src="${face}" alt="">` : '';
     this.el.line.dataset.who = b.who;
-    this.el.line.classList.toggle('noportrait', !def.portrait);
+    this.el.line.classList.toggle('noportrait', !face);
     this.el.line.classList.add('on');
     Object.values(this.actorEls).forEach(a => a.classList.remove('talk'));
     this.actorEls[b.who]?.classList.add('talk');
-    if (b.mood && this.actorEls[b.who]) this.actorEls[b.who].dataset.mood = b.mood;
     // живая озвучка, если файл записан; иначе «бормотание» под печать текста
     const hasVoice = this.audio?.voice(b.voice);
     if (!hasVoice && !this.skipping) this.audio?.mumble(text.length, def.pitch || 1);

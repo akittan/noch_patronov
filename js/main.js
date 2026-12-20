@@ -4,16 +4,23 @@ import { nightCity, storybook } from './sets.js';
 import { ROLES, ROLE_ORDER } from './roles.js';
 import { intro } from './scenes/intro.js';
 
-const AFER_PORTRAIT = 'assets/afer-portrait.jpg';
+const C = 'assets/chars/';
+const AFER_MOODS = Object.fromEntries(['calm', 'smug', 'shock', 'angry', 'think', 'soft', 'wave', 'fly'].map(m => [m, `${C}afer-${m}.png`]));
 
 const actors = {
   afer: {
     name: 'Афер Гопо',
-    portrait: AFER_PORTRAIT,
+    portrait: AFER_MOODS.calm,
+    moods: AFER_MOODS,
     pitch: 1.25,
-    html: `<div class="sprite afer"><div class="halo-glow"></div><img src="assets/afer-sprite.png" alt="Афер Гопо"><div class="scope"></div></div>`,
+    html: `<div class="sprite afer"><img src="${AFER_MOODS.calm}" alt="Афер Гопо"></div>`,
   },
 };
+
+// остальные персонажи: понадобятся в главах (портье в отеле, голубь на улице, снеговик на крышах, Ёлка и Дед Мороз в Депо)
+for (const [id, name, pitch] of [['porter', 'Портье', 0.7], ['pigeon', 'Голубь-информатор', 1.5], ['snowman', 'Снеговик-часовой', 0.8], ['tree', 'Ёлка', 1.1], ['santa', 'Дед Мороз', 0.6]]) {
+  actors[id] = { name, pitch, portrait: `${C}${id}.png`, html: `<div class="sprite npc ${id}"><img src="${C}${id}.png" alt="${name}"></div>` };
+}
 
 const sets = { nightCity, storybook };
 
