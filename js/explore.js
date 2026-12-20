@@ -77,6 +77,8 @@ export class Explorer {
     stage.addEventListener('contextmenu', e => { if (this.held) { e.preventDefault(); this.dropHeld(); } });
     addEventListener('keydown', e => { if (e.code === 'Escape' && this.held) this.dropHeld(); });
     stage.addEventListener('mousemove', e => this.onMove(e));
+    // бит «paper»: лист бумаги поверх сцены, сцена ждёт, пока его закроют
+    cinema.onPaper = html => new Promise(res => this.paper(html, res));
     cinema.onItems = (kind, item) => {
       if (kind === 'give') this.fresh.add(item);
       if (kind === 'take' && this.held === item) this.dropHeld();
@@ -117,6 +119,8 @@ export class Explorer {
     this.busy = true;
     await this.cinema.curtain('close', 900);
     this.cinema.hideLine();
+    this.rollRandom(loc);
+    this.stage.classList.toggle('cellar', !!loc.dark);
     this.cinema.showSet({ name: loc.set, cam: { x: 0, y: 0, zoom: 1 } });
     this.cinema.el.cam.querySelectorAll('[data-depth]').forEach(l => (l.style.transition = 'transform .6s ease-out'));
     this.el.hot.style.transform = '';
@@ -173,7 +177,20 @@ export class Explorer {
       : '<span class="empty">шкатулка реквизита пуста</span>';
     this.fresh.clear();
     this.el.afer.classList.toggle('calling', !!p.aferCall);
+    this.stage.classList.toggle('candle', (p.items || []).includes('Свеча'));
     this.mail?.render?.(this);
+  }
+
+  // случайные гости локации: у каждого игрока свои, бросаем один раз при первом входе
+  rollRandom(loc) {
+    const r = loc.random;
+    const p = this.state.player;
+    if (!r || p.rnd?.[r.key]) return;
+    const total = r.options.reduce((s, [, w]) => s + w, 0);
+    let x = Math.random() * total;
+    const pick = (r.options.find(([, w]) => (x -= w) < 0) || r.options[0])[0];
+    p.rnd = { ...(p.rnd || {}), [r.key]: pick };
+    this.cinema.emit('random', { id: r.key, picked: pick });
   }
 
   // «Ордер» соперника: место опечатано на время
@@ -223,14 +240,16 @@ export class Explorer {
     this.busy = true;
     this.el.hot.classList.add('off');
     this.el.hud.classList.add('off');
+    this.stage.classList.add('in-scene');
     const next = await this.cinema.play(scene);
     this.cinema.hideLine();
     this.cinema.hideActors();
+    this.stage.classList.remove('in-scene');
     this.busy = false;
     if (this.state.player.ended) return; // занавес опущен навсегда
     this.el.hot.classList.remove('off');
     this.el.hud.classList.remove('off');
-    this.render();
+    if (scene.refresh && !next?.location) this.refreshSet(); else this.render();
     if (next?.location) await this.go(next.location);
   }
 
@@ -252,11 +271,12 @@ export class Explorer {
   }
 
   // лист бумаги поверх сцены (почта, записки)
-  paper(html) {
+  paper(html, onClose) {
     const m = this.el.modal;
     m.innerHTML = `<div class="paper"><button class="close" aria-label="Закрыть">✕</button>${html}</div>`;
     m.classList.add('on');
-    const close = () => m.classList.remove('on');
+    let closed = false;
+    const close = () => { m.classList.remove('on'); if (!closed) { closed = true; onClose?.(); } };
     m.querySelector('.close').onclick = e => { e.stopPropagation(); close(); };
     m.onclick = e => { if (e.target === m) close(); };
     return { root: m.querySelector('.paper'), close };

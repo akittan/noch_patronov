@@ -78,6 +78,8 @@ export async function runSanta({ seat, data, audio }) {
         <p>${esc(gave)}</p>
         <p>свет ${v.light || 0} · уголь ${v.dark || 0} · ангел ему доверяет на ${v.trust || 0}</p>
         ${v.exposed ? `<p class="news">«Вестник»: ${esc(v.exposed)}</p>` : ''}
+        ${v.debt ? `<p class="news">Должен Ломбарду душ: ${v.debt === 1 ? 'кусочек души' : v.debt + ' долга'}</p>` : ''}
+        ${v.knowsTruth ? `<p class="news">Знает правду про Ёлку${v.treeTold ? ' и вернул(а) ей букву «Ё»' : ''}${v.truthChoice === 'keep' ? ', но молчит' : v.truthChoice === 'tell' ? ' и рассказал(а) всем' : ''}</p>` : ''}
         <div class="sb-items">${(v.items || []).map(i => `<span title="${esc(i)}">${itemIcon(i)}</span>`).join('')}</div>
         <input class="sb-note" maxlength="200" placeholder="слово Деда Мороза (необязательно)" value="${esc(vd?.note || '')}">
         <select class="sb-gift"><option value="">из мешка: ничего</option>${SACK.map(i => `<option ${vd?.gift === i ? 'selected' : ''}>${esc(i)}</option>`).join('')}</select>

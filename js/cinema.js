@@ -1,6 +1,7 @@
 // Cinema: движок представления «Украденной Звезды».
 // Сцена = массив битов (beats), они идут по очереди. У любого бита может быть when: "player.motive == 'star'".
 // Переменные сюжета: state = { player:{...}, world:{...} }. Все решения уходят в onEvent → журнал сюжета на сервере.
+import { TRIALS } from './trials.js';
 import { frameSVG, tarotGlyph } from './frame.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -96,6 +97,7 @@ export class Cinema {
         <div class="cn-narr"><div class="cn-narr-text"></div></div>
         <div class="cn-line"><div class="cn-who"><b></b><em></em></div><div class="cn-text"></div></div>
         <div class="cn-choice"><div class="cn-choice-q"></div><div class="cn-cards"></div><div class="cn-fuse"><i></i></div></div>
+        <div class="cn-trial"></div>
         <div class="cn-frame">${frameSVG()}</div>
         <div class="cn-curtain"><i class="l"></i><i class="r"></i></div>
         <div class="cn-grain"></div>
@@ -107,7 +109,7 @@ export class Cinema {
       flash: q('.cn-flash'), fade: q('.cn-fade'), title: q('.cn-title'), curtain: q('.cn-curtain'),
       narr: q('.cn-narr'), narrText: q('.cn-narr-text'), line: q('.cn-line'), who: q('.cn-who b'), remark: q('.cn-who em'),
       text: q('.cn-text'), choice: q('.cn-choice'), choiceQ: q('.cn-choice-q'), cards: q('.cn-cards'), fuse: q('.cn-fuse'),
-      skip: q('.cn-skip'), frame: q('.cn-frame'),
+      skip: q('.cn-skip'), frame: q('.cn-frame'), trial: q('.cn-trial'),
     };
     this.actorEls = {};
     this.fit();
@@ -117,7 +119,7 @@ export class Cinema {
     this.advanceResolvers = [];
     this.advance = () => { const r = this.advanceResolvers.shift(); if (r) r(); };
     this.el.stage.addEventListener('click', e => {
-      if (e.target.closest('.cn-choice, .ex-hud, .spot, .ex-box, .ex-afer, .ex-modal, .ex-sign')) return;
+      if (e.target.closest('.cn-choice, .cn-trial, .ex-hud, .spot, .ex-box, .ex-afer, .ex-modal, .ex-sign')) return;
       this.advance();
     });
     let escTimer = null;
@@ -272,6 +274,8 @@ export class Cinema {
       case 'call': return b.fn?.(this);
       case 'telegram': this.onTelegram?.(fill(b.head || 'ТЕЛЕГРАММА', this.state), fill(b.text, this.state)); return;
       case 'emit': this.emit(b.event, b.data || {}); return;
+      case 'trial': return this.trial(b);
+      case 'paper': return this.onPaper?.(fill(b.html, this.state));
     }
   }
 
@@ -430,6 +434,20 @@ export class Cinema {
     await this.waitAdvance(b.auto);
     this.audio?.stopVoice();
     actor?.classList.remove('talk');
+  }
+
+  // Испытание: мини-игра на сцене. Пропустить нельзя, результат уходит в журнал.
+  async trial(b) {
+    const fn = TRIALS[b.game];
+    if (!fn) return;
+    this.skipping = false;
+    this.choosing = true;
+    this.hideLine();
+    let r;
+    try { r = await fn(this, b); } finally { this.choosing = false; }
+    this.emit('trial', { game: b.game, ok: r.ok, ...r.data });
+    if (b.onResult) await b.onResult(this, r);
+    return r.ok ? b.ok : b.fail;
   }
 
   // Выбор — расклад карт Таро. Чат выбирает карту.

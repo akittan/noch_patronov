@@ -38,7 +38,7 @@ export function createMail(seat, state) {
       const now = Date.now();
       const ab = ABILITIES[p.roleId];
       const letters = (p.letters || []).slice(-5).reverse();
-      const locOpts = Object.entries(ex.locations).filter(([, l]) => !l.vipOnly).map(([id, l]) => `<option value="${id}">${esc(l.title)}</option>`).join('');
+      const locOpts = Object.entries(ex.locations).filter(([, l]) => !l.vipOnly && !l.secret).map(([id, l]) => `<option value="${id}">${esc(l.title)}</option>`).join('');
       const rivalOpts = rivals.map(([c, r]) => `<option value="${c}">${esc(r.name)}</option>`).join('');
       const { root, close } = ex.paper(`
         <h2>Пневмопочта «Полночи»</h2>
@@ -181,12 +181,17 @@ export function createMail(seat, state) {
   return mail;
 }
 
+const SECRET_NAMES = { goldkey: 'Золотой ключ', yo: 'Буква «Ё»', carrot: 'Морковка' };
+
 // Что напечатает «Ночной вестник»: самая сочная тайна из личного сюжета
 function headline(p) {
   const n = p.name;
   if (p.blessing === 'deal') return `${n} пообещал(а) ангелу «что угодно» ради Звезды. Что именно попросит ангел, источник не уточняет.`;
   if (p.motive === 'fame') return `${n} охотится за Звездой ради славы. «Пусть говорят до следующего Нового года», признался источник.`;
-  if (p.secrets && Object.keys(p.secrets).length) return `У ${n} в кармане ${Object.keys(p.secrets)[0].toLowerCase()}. Как он туда попал, загадка.`;
+  if (p.knowsTruth && p.truthChoice === 'keep') return `${n} знает, кто на самом деле «украл» Звезду, и молчит. Редакция требует ответа.`;
+  if (p.debt) return `${n} заложил(а) в Ломбарде душ кусочек души. Срок выкупа: до утра.`;
+  const sec = Object.keys(p.secrets || {}).filter(k => p.secrets[k]);
+  if (sec.length) return `У ${n} в кармане ${(SECRET_NAMES[sec[0]] || 'чужой секрет').toLowerCase()}. Как он туда попал, загадка.`;
   if ((p.dark || 0) > (p.light || 0)) return `${n} оставляет за собой след из угля. Дед Мороз уже в курсе.`;
   if (p.motive === 'chat') return `${n} отдаст желание своему чату. Чат уже спорит, что загадать.`;
   return `${n} ничего не скрывает. Редакция находит это подозрительным.`;

@@ -1,4 +1,6 @@
 // Глава 1. Гранд-отель «Полночь»: лобби, портье-скелет, ключница, ёлка без Звезды, лифт и выход.
+import { treeYoScene } from './cellar.js';
+
 const AFER_IN = [
   { type: 'sfx', name: 'halo' },
   { type: 'actor', id: 'afer', show: true, mood: 'fly', at: { x: 1540, y: 190 }, float: true, ms: 700 },
@@ -13,9 +15,9 @@ export const hotelLocation = {
     spots: [
       { x: 620, y: 372, w: 340, h: 270, label: 'Портье', scene: 'porter' },
       { x: 540, y: 118, w: 460, h: 244, label: 'Ключница', scene: 'keys' },
-      { x: 1430, y: 280, w: 420, h: 580, label: 'Ёлка без Звезды', scene: 'tree' },
-      { x: 110, y: 262, w: 300, h: 580, label: 'Лифт на крышу', scene: 'elevator' },
-      { x: 1150, y: 372, w: 200, h: 478, label: 'Выход на улицу', scene: 'door', kind: 'exit' },
+      { x: 1430, y: 280, w: 420, h: 580, label: 'Ёлка без Звезды', scene: 'tree', uses: { 'Буква «Ё»': 'tree_yo', 'Блёстки со Звезды': 'tree_glitter' } },
+      { x: 110, y: 262, w: 300, h: 580, label: 'Лифт на крышу', go: 'roofs', locked: 'player.shards < 2', lockedScene: 'elevator', lockedLabel: 'Лифт на крышу: нужно 2 осколка' },
+      { x: 1150, y: 372, w: 200, h: 478, label: 'Выход на улицу', go: 'street', kind: 'exit' },
     ],
   },
 };
@@ -108,6 +110,7 @@ export const hotelScenes = {
   ] },
 
   tree: { id: 'tree', beats: [
+    { type: 'goto', to: 'told', when: 'player.treeTold' },
     { type: 'goto', to: 'seen', when: 'player.treeSeen' },
     { type: 'narr', text: 'Ёлка стоит как ни в чём не бывало. Только на макушке пусто, а по веткам вниз тянется дорожка золотых блёсток.' },
     { type: 'give', item: 'Блёстки со Звезды' },
@@ -117,18 +120,21 @@ export const hotelScenes = {
     { type: 'line', who: 'afer', mood: 'calm', text: 'Ладно, это я так. Ангельская паранойя.' },
     ...AFER_OUT,
     { type: 'end' },
-    { label: 'seen', type: 'narr', text: 'Ёлка молчит. Но кажется, одна ветка чуть-чуть дрогнула, когда ты отвернулся.' },
+    { label: 'seen', type: 'narr', when: '!player.knowsTruth', text: 'Ёлка молчит. Но кажется, одна ветка чуть-чуть дрогнула, когда ты отвернулся. И на нижней лапе висит клочок рыбьего меха.' },
+    { type: 'narr', when: 'player.knowsTruth', text: 'Ты смотришь на Ёлку. Ёлка очень старательно делает вид, что она просто ёлка. Без буквы она не разговаривает, только шуршит.' },
+    { type: 'end' },
+    { label: 'told', type: 'narr', text: 'Ёлка подмигивает тебе гирляндой. Буква «Ё» на ветке блестит, как новенькая.' },
   ] },
+
+  tree_glitter: { id: 'tree_glitter', beats: [
+    { type: 'narr', text: 'Ты подносишь блёстки к ветке. Они не липнут к Ёлке, а тянутся мимо неё, к выходу. Звезда ушла отсюда, а не упала здесь.' },
+  ] },
+
+  tree_yo: treeYoScene,
 
   elevator: { id: 'elevator', beats: [
-    { type: 'narr', text: 'Табличка на лифте: «На крышу пускаем только с двумя осколками Звезды. Администрация».', when: 'player.shards < 2' },
-    { type: 'narr', text: 'У тебя осколков: {player.shards}. Лифт презрительно молчит.', when: 'player.shards < 2' },
-    { type: 'end', when: 'player.shards < 2' },
-    { type: 'narr', text: 'Лифт звякает и открывает двери. Крыши ждут. (Крыши появятся в следующей сборке игры.)' },
-  ] },
-
-  door: { id: 'door', beats: [
-    { type: 'narr', text: 'За дверью мигают вывески и пахнет жареными каштанами. Улица Неоновых Вывесок. (Улица появится в следующей сборке игры.)' },
+    { type: 'narr', text: 'Табличка на лифте: «На крышу пускаем только с двумя осколками Звезды. Администрация».' },
+    { type: 'narr', text: 'У тебя осколков: {player.shards}. Лифт презрительно молчит. Стрелка на циферблате даже не дёргается.' },
   ] },
 
   // Разговор с Афер по кнопке. Первый раз — сделка с благословением (Диалог 2), потом подсказки.
@@ -151,9 +157,8 @@ export const hotelScenes = {
     { type: 'goto', to: 'bye' },
     { label: 'refuse', type: 'line', who: 'afer', mood: 'angry', text: 'Ну-ну. Прицел у меня, кстати, настоящий. Я запомнила.' },
     { type: 'goto', to: 'bye' },
-    { label: 'hints', type: 'line', who: 'afer', mood: 'think', when: '!player.porterDone', text: 'Начни с портье. Он видел больше, чем рассказывает. У него просто нет век, чтобы моргнуть.' },
-    { type: 'line', who: 'afer', mood: 'think', when: 'player.porterDone && !player.treeSeen', text: 'А ёлку ты осмотрел? Со стороны всё видно лучше, чем изнутри.' },
-    { type: 'line', who: 'afer', mood: 'calm', when: 'player.porterDone && player.treeSeen', text: 'В отеле ты всё нашёл. Дальше Улица Вывесок, дверь справа. И поторопись, другие уже бегают.' },
+    { label: 'hints', type: 'call', fn: c => { c.state.player.hint = aferHint(c.state); } },
+    { type: 'line', who: 'afer', mood: 'think', text: '{player.hint}' },
     { type: 'line', who: 'afer', mood: 'angry', when: "player.blessing == 'none'", text: 'И нет, благословения ты не получишь. Сам отказался.' },
     { type: 'goto', to: 'bye' },
     { label: 'whisper', type: 'line', who: 'afer', mood: 'think', remark: 'шёпотом', text: 'Тс-с. Слушай внимательно, повторять не буду.' },
@@ -164,3 +169,18 @@ export const hotelScenes = {
     ...AFER_OUT,
   ] },
 };
+
+// Подсказка Афер: первое, что игрок ещё не сделал, по порядку сюжета
+function aferHint({ player: p }) {
+  const has = it => (p.items || []).includes(it);
+  if (!p.porterDone) return 'Начни с портье. Он видел больше, чем рассказывает. У него просто нет век, чтобы моргнуть.';
+  if (has('Буква «Ё»') && !p.treeTold) return 'Буква «Ё» хочет домой. В лобби. Повесь её Ёлке на ветку и послушай, что будет.';
+  if (has('Золотой ключ') && !p.cellarOpen) return 'Золотой ключ с нулём. На Улице Вывесок у ломбарда в мостовой есть люк. С таким же нулём.';
+  if (!p.signSolved) return 'На Улице Вывесок перегорела большая вывеска. Собери слово. Подсказка внизу: «вернусь к утру».';
+  if (!p.pawnDone) return 'Крыса в ломбарде прячет осколок под колпаком. Торгуйся. Весы не врут, крыса врёт.';
+  if ((p.shards || 0) >= 2 && !p.roofPass) return 'Лифт тебя уже пустит. На крыше снеговик-часовой. Он любит морковку. Очень.';
+  if (p.roofPass && !p.vaneDone) return 'Флюгер на соседней крыше. Ты уже прошёл часового, осталось забрать осколок.';
+  if (!p.clockDone) return 'Башенные часы на крыше стоят. Почини их, за циферблатом что-то лежит.';
+  if (p.knowsTruth) return 'Ты знаешь правду. Теперь главное, что ты скажешь Деду Морозу. И сколько осколков ему отдашь.';
+  return 'Город почти обыскан. Проверь пневмопочту: может, соперники пишут. А может, угрожают.';
+}

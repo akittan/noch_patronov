@@ -2,6 +2,7 @@
 import { Cinema } from './cinema.js';
 import { GameAudio } from './audio.js';
 import { nightCity, prologue, hotelLobby, depot } from './sets.js';
+import { signStreet, roofs, cellar } from './sets-night.js';
 import { ROLES, ROLE_ORDER } from './roles.js';
 import { intro } from './scenes/intro.js';
 import { LOCATIONS, SCENES } from './world.js';
@@ -16,7 +17,20 @@ export const actors = {
 for (const [id, name, pitch] of [['porter', 'Портье', 0.7], ['pigeon', 'Голубь-информатор', 1.5], ['snowman', 'Снеговик-часовой', 0.8], ['tree', 'Ёлка', 1.1], ['santa', 'Дед Мороз', 0.6]]) {
   actors[id] = { name, pitch, html: `<div class="sprite npc ${id}"><img src="${C}${id}.png" alt="${name}"></div>` };
 }
-export const sets = { nightCity, storybook: prologue, prologue, hotelLobby, depot };
+// Крыса в цилиндре — кукла театра теней на тростях, как в вертепе
+const RAT = `<div class="sprite puppet rat"><svg viewBox="0 0 300 460" width="300" height="460">
+  <path d="M120 470 V330 M232 470 L214 250" stroke="#3a2414" stroke-width="5"/>
+  <path d="M95 340 C70 260 90 200 130 186 C104 170 100 128 126 106 C112 96 106 74 122 64 C136 56 148 70 150 84 C158 76 174 72 182 82 C194 96 186 112 176 120 C200 132 222 150 252 164 C262 170 258 180 246 182 C230 184 214 186 200 194 C226 222 234 280 214 340 Z" fill="#0b0709" stroke="#6e521c" stroke-width="2"/>
+  <path d="M108 92 h80 v-58 h-62 Z" fill="#0b0709" stroke="#6e521c" stroke-width="2"/><path d="M96 94 h108 v10 h-108 Z" fill="#0b0709" stroke="#6e521c" stroke-width="2"/><rect x="110" y="80" width="76" height="8" fill="#5c0d16"/>
+  <circle cx="186" cy="140" r="13" fill="none" stroke="#e8cd85" stroke-width="3"/><circle cx="186" cy="140" r="3" fill="#e8cd85"/><path d="M186 153 C180 190 160 210 150 250" stroke="#c9a24a" stroke-width="1.5" fill="none"/>
+  <path d="M248 176 l34 -10 M248 180 l36 4 M246 184 l30 16" stroke="#6e521c" stroke-width="1.5"/>
+  <path d="M130 250 h60 M126 280 h70" stroke="#3a2414" stroke-width="2"/><circle cx="160" cy="296" r="7" fill="#c9a24a"/>
+  <path d="M214 330 C270 340 290 300 270 270 C258 252 236 262 246 280" stroke="#0b0709" stroke-width="9" fill="none" stroke-linecap="round"/>
+  <path d="M206 236 l18 14 l-8 10" stroke="#0b0709" stroke-width="10" fill="none" stroke-linecap="round"/>
+</svg></div>`;
+actors.rat = { name: 'Крыса в цилиндре', pitch: 1.6, html: RAT };
+actors.sweep = { name: 'Трубочист', pitch: 0.9, html: '' };
+export const sets = { nightCity, storybook: prologue, prologue, hotelLobby, depot, signStreet, roofs, cellar };
 
 // стартовый реквизит роли
 const ROLE_ITEM = { taxi: 'Ключи от такси', magician: 'Счастливая монета', courier: 'Посылка для Ёлки', reporter: 'Блокнот репортёра', excop: 'Полицейский значок' };
@@ -66,8 +80,17 @@ async function run(state, seat) {
     onLocation: id => seat?.save(state, id),
   });
   cinema.onTelegram = (h, t) => explorer.telegram(h, t);
+  // правда из подвала: разослать всем соперникам по пневмопочте
+  cinema.onTruth = async () => {
+    if (!seat) return;
+    const text = 'Звезду никто не крал. Ёлка сама заложила крысе букву «Ё», взяла шубу и ушла гулять по крышам. Звезда треснула о флюгер. Проверь гроссбух в подвале ломбарда.';
+    await Promise.all(Object.keys(state.world.rivals || {}).map(code => seat.send(code, { kind: 'letter', text }).catch(() => null)));
+    cinema.emit('truth_told', { to: Object.keys(state.world.rivals || {}).length });
+  };
   explorer.onTrain = () => explorer.play('train_arrival');
   if (seat) (await import('./live.js')).connectLive({ seat, state, cinema, explorer });
+  // для репетиций и автотестов: доступ к состоянию из консоли (на боевом сервере правила всё равно проверяют каждое действие)
+  if (params.has('preview') || params.has('emu')) window.__game = { state, cinema, explorer };
 
   if (!state.player.done?.intro) {
     await cinema.play(intro);

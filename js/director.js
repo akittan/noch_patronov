@@ -6,7 +6,7 @@ import {
 } from './net.js';
 import { ROLES, ROLE_ORDER } from './roles.js';
 import { ITEMS, itemIcon } from './items.js';
-import { LOCATIONS, SCENES, SCENE_NAMES, SECRETS, INBOX_NAMES } from './world.js';
+import { LOCATIONS, SCENES, SCENE_NAMES, SECRETS, INBOX_NAMES, TRIAL_NAMES } from './world.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -245,7 +245,8 @@ function describe(ev) {
     case 'choice': return `выбор «${d.prompt || d.id}» → ${d.text}${d.forced ? ' (решил случай)' : ''}`;
     case 'give': return `получил(а): ${d.item}`;
     case 'take': return `лишился(ась): ${d.item}`;
-    case 'shard': return `осколок Звезды +${d.n || 1}`;
+    case 'shard': return `осколок Звезды +${d.n || 1}${d.why ? ` (${d.why})` : ''}`;
+    case 'random': return ({ organ: 'на его улице появился шарманщик-скелет', cat: 'на его улице сидит чёрный кот-воришка', sweep: 'на его крыше трубочист', crow: 'на его крыше ворона-клептоманка' })[d.picked] || null;
     case 'claim': return d.ok ? `забрал(а) секрет мира: ${SECRETS[d.item] || d.item}` : `опоздал(а): ${SECRETS[d.item] || d.item} уже у ${d.by || 'другого'}`;
     case 'use_item': return d.ok ? `применил(а) «${d.item}» → ${d.spot}` : `пробовал(а) «${d.item}» на «${d.spot}», не вышло`;
     case 'letter_sent': return `письмо → ${nm(d.to)}: «${d.text}»`;
@@ -253,6 +254,10 @@ function describe(ev) {
     case 'inbox': return d.from === 'director' ? `получил(а) от ведущей ${INBOX_NAMES[d.kind] || d.kind}` : d.kind === 'letter' ? `получил(а) письмо от ${nm(d.from)}` : `получил(а) ${INBOX_NAMES[d.kind] || d.kind} от ${nm(d.from)}`;
     case 'verdict': return `получил(а) печать: ${STAMP_NAMES[d.stamp] || d.stamp}${d.note ? ` · «${d.note}»` : ''}`;
     case 'ending': return `концовка: ${d.title || d.id}`;
+    case 'trial': return `${d.ok ? 'прошёл(ла)' : 'провалил(а)'} испытание «${TRIAL_NAMES[d.game] || d.game}»${d.game === 'scale' && d.ok ? `: отдал(а) ${(d.items || []).join(', ') || 'ничего'}${d.soul ? ' и кусочек души' : ''}` : ''}`;
+    case 'truth': return d.how === 'tree' ? 'вернул(а) Ёлке букву «Ё» и узнал(а) всю правду' : 'прочитал(а) гроссбух крысы и узнал(а) правду про Ёлку';
+    case 'truth_told': return `разослал(а) правду про Ёлку всем (${d.to})`;
+    case 'secret_door': return 'открыл(а) золотым ключом люк в подвал ломбарда';
     default: return null;
   }
 }

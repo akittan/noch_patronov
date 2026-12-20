@@ -542,3 +542,5 @@ export function depot(state) {
 }
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+
+export { mount, snowcap, arch, fireEscape, facade, neon, hangingStar, paperMoon, cloud, esc, INK, SNOW };

@@ -141,13 +141,17 @@ const GLOBAL = {
 export function endingScene(state, finale) {
   const p = state.player;
   const light = p.light || 0, dark = p.dark || 0;
-  const id = p.verdict === 'keeper' ? 'keeper' : p.verdict === 'gift' ? 'gift' : p.verdict === 'coal' ? 'coal' : light >= dark ? 'quiet' : 'shadow';
+  const id = p.verdict === 'keeper' ? 'keeper' : p.verdict === 'gift' ? 'gift' : p.verdict === 'coal' ? 'coal'
+    : p.knowsTruth ? 'truth' : p.debt ? 'debtor' : (p.aferTrust || 0) >= 3 ? 'favorite' : light >= dark ? 'quiet' : 'shadow';
   const T = {
     keeper: ['Хранитель Звезды', 'Звезда светит у тебя в ладонях. Тёплая, как чай, и тяжёлая, как обещание.'],
     gift: ['Подарок под ёлкой', 'Под ёлкой «Полночи» лежит коробка с твоим именем. Внутри то, что ты загадал. Почти.'],
     coal: ['Мешок угля', 'Уголь отборный, тёплый и, кажется, немного обиженный. Зато этой зимой ты не замёрзнешь.'],
     quiet: ['Тихий герой', 'Никто не заметил, как много ты сделал этой ночью. Кроме Афер. Она заметила.'],
     shadow: ['Тёмная лошадка', 'Ты прошёл эту ночь по краю. Город запомнит тебя. Не уверен, что с хорошей стороны.'],
+    truth: ['Тот, кто всё понял', 'Ты узнал(а) правду раньше Деда Мороза. Теперь Ёлка подмигивает тебе каждый раз, когда ты проходишь мимо «Полночи».'],
+    debtor: ['Должник ломбарда', 'Утром в дверь постучат. Три раза. Это крыса в цилиндре, и у неё с собой гроссбух.'],
+    favorite: ['Любимчик Афер', 'Ангел-хранитель всю ночь висела над тобой на ниточках. Говорят, она даже немного гордится.'],
   }[id];
   const fin = finale?.choice;
   return { id: 'ending', beats: [
@@ -158,11 +162,13 @@ export function endingScene(state, finale) {
     { type: 'call', fn: c => { c.state.world.keeperName = finale?.keeperName || 'Хранитель'; if (fin === 'north') c.root.querySelector('#the-star')?.classList.add('gone'); } },
     { type: 'curtain', to: 'open', ms: 2000 },
     ...(fin ? [{ type: 'narr', text: GLOBAL[fin] }] : [{ type: 'narr', text: 'Утро наступило. Чем закончилась эта ночь для города, решит Дед Мороз на шоу.' }]),
-    { type: 'narr', text: 'А Звезду, кстати, никто не крал. Ёлке просто надоело стоять в лобби, и она сходила посмотреть город. Со Звездой на макушке. Её видели все, кроме вас.' },
+    { type: 'narr', text: 'А Звезду, кстати, никто не крал. Ёлке надоело стоять в лобби, и в полночь она сходила посмотреть город. Звезда треснула о флюгер, а Ёлка вернулась и сделала вид, что так и было.' },
+    { type: 'narr', when: 'player.knowsTruth', text: 'Ты это знал(а). Остальные узнают только сейчас.' },
     { type: 'emit', event: 'ending', data: { id, title: T[0] } },
     { type: 'set', vars: { 'player.ending': id } },
     { type: 'title', over: 'Твоя концовка', text: T[0], under: '', hold: 4200 },
     { type: 'narr', text: T[1] },
+    { type: 'narr', when: "player.debt && player.verdict", text: 'И ещё. Утром в дверь постучат три раза. Крыса пришла за долгом.' },
     { type: 'actor', id: 'afer', show: true, mood: 'soft', at: { x: 1500, y: 190 }, float: true },
     { type: 'line', who: 'afer', when: "player.blessing == 'deal'", mood: 'smug', text: 'А теперь цена. Помнишь, ты согласился на что угодно? Скажи своему чату, что Афер Гопо самый красивый ангел этого города. Громко. Я жду.' },
     { type: 'line', who: 'afer', when: "player.blessing == 'price'", mood: 'soft', text: 'Ты обещал, что первой Звезду увижу я. Я видела. Спасибо. Это было красиво.' },

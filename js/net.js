@@ -108,6 +108,7 @@ export class Seat {
       abilityUsed: !!p.abilityUsed, ending: p.ending ?? null,
       exposed: p.exposed ?? null, status: p.status ?? null,
       trust: p.aferTrust || 0, gave: p.gave ?? null, gaveChoice: p.gaveChoice ?? null, verdict: p.verdict ?? null,
+      debt: p.debt || 0, knowsTruth: p.knowsTruth ?? null, truthChoice: p.truthChoice ?? null, treeTold: !!p.treeTold,
       ...extra,
     };
   }
