@@ -91,11 +91,29 @@ export class PlayerLink {
     }
   }
 
+  // Секрет мира: документ claims/{item} создаётся один раз. Кто создал первым, того и секрет.
+  async claimSecret(item) {
+    const ref = doc(db, 'claims', item);
+    try {
+      await setDoc(ref, { by: this.token, at: serverTimestamp(), name: this.data.name });
+      return { ok: true };
+    } catch (e) {
+      const s = await getDoc(ref).catch(() => null);
+      if (s?.exists()) return { ok: s.data().by === this.token, by: s.data().name };
+      console.warn('claim failed', e.code || e);
+      return { ok: false, by: null };
+    }
+  }
+
   watchMe(cb) { return onSnapshot(this.ref, s => cb(s.data())); }
 }
 
 export function watchConfig(cb) {
   return onSnapshot(doc(db, 'config', 'live'), s => cb(s.exists() ? s.data() : { phase: 'lobby' }));
+}
+
+export function watchClaims(cb) {
+  return onSnapshot(collection(db, 'claims'), s => cb(Object.fromEntries(s.docs.map(d => [d.id, d.data()]))));
 }
 
 export function watchWorld(cb) {

@@ -54,7 +54,8 @@ export function fill(text, state) {
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 export class Cinema {
-  constructor(root, { state, onEvent = () => {}, audio, actors = {}, sets = {} }) {
+  constructor(root, { state, onEvent = () => {}, audio, actors = {}, sets = {}, claim = null }) {
+    this.claimFn = claim;
     this.root = root;
     this.state = state;
     this.onEvent = onEvent;
@@ -153,6 +154,7 @@ export class Cinema {
     this.labels = {};
     scene.beats.forEach((b, i) => { if (b.label) this.labels[b.label] = i; });
     this.emit('scene_start');
+    this.exitTo = null;
     let i = 0;
     while (i < scene.beats.length) {
       const b = scene.beats[i];
@@ -160,11 +162,13 @@ export class Cinema {
       if (!evalWhen(b.when, this.state)) continue;
       // во время пропуска выборы всё равно задаются игроку: решения нельзя пропустить
       const jump = await this.run(b);
+      if (jump === '__end') break;
       if (jump && this.labels[jump] != null) i = this.labels[jump];
       if (b.type === 'choice') this.skipping = false;
     }
     this.hideLine();
     this.emit('scene_end');
+    return this.exitTo ? { location: this.exitTo } : null;
   }
 
   async run(b) {
@@ -181,6 +185,29 @@ export class Cinema {
         return;
       }
       case 'goto': return b.to;
+      case 'end': return '__end';
+      case 'location': this.exitTo = b.to; return '__end';
+      case 'give': {
+        const items = this.state.player.items ||= [];
+        if (!items.includes(b.item)) items.push(b.item);
+        this.emit('give', { item: b.item });
+        if (!S) this.audio?.sfx('sparkle');
+        return;
+      }
+      case 'shard': {
+        this.state.player.shards = (this.state.player.shards || 0) + (b.n || 1);
+        this.emit('shard', { n: b.n || 1, why: b.why });
+        if (!S) this.audio?.sfx('chime');
+        return;
+      }
+      case 'claim': {
+        // секрет мира: достаётся первому, кто успел (проверяет сервер)
+        const r = this.claimFn ? await this.claimFn(b.item) : { ok: true };
+        this.emit('claim', { item: b.item, ok: r.ok, by: r.by || null });
+        if (r.ok) { setPath(this.state, `player.secrets.${b.item}`, true); return b.ok; }
+        setPath(this.state, `world.takenBy.${b.item}`, r.by || 'кто-то');
+        return b.taken;
+      }
       case 'wait': if (!S) await wait(b.ms); return;
       case 'set_scene': return this.showSet(b);
       case 'cam': return this.camera(b);

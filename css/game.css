@@ -129,3 +129,26 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color:
 /* журнал событий (только для превью) */
 .log { position: fixed; left: 10px; bottom: 10px; max-width: 420px; max-height: 40vh; overflow: auto; font: 11px/1.4 'IBM Plex Mono', monospace; background: #000c; color: #9fd; padding: 8px 10px; border-radius: 6px; z-index: 60; display: none; white-space: pre-wrap; }
 .log.on { display: block; }
+
+/* надписи в декорациях */
+.cn-layer .sign { font: 700 22px 'IBM Plex Mono'; fill: #c9a24a; letter-spacing: 3px; }
+.cn-layer .sign.big { font: 800 40px 'Playfair Display'; letter-spacing: 6px; }
+.cn-layer .neon.small { font-size: 24px; }
+.glint { animation: glint 1.6s infinite ease-in-out; }
+@keyframes glint { 50% { opacity: .45; filter: drop-shadow(0 0 8px #ffd86b) } }
+
+/* исследование */
+.ex-hot { position: absolute; inset: 0; z-index: 6; transition: opacity .3s; }
+.ex-hot.off, .ex-hud.off { opacity: 0; pointer-events: none; }
+.spot { position: absolute; background: transparent; border: 0; padding: 0; cursor: pointer; border-radius: 18px; }
+.spot span { position: absolute; left: 50%; top: -18px; transform: translate(-50%, -100%); white-space: nowrap; padding: 8px 18px; font: 700 26px 'Playfair Display'; color: var(--paper); background: #160a0ce6; border: 2px solid var(--gold); border-radius: 10px; opacity: 0; transition: .2s; pointer-events: none; }
+.spot:hover { box-shadow: 0 0 0 4px #ffd86b88, 0 0 40px #ffd86b55 inset; }
+.spot:hover span, .ex-hints .spot span { opacity: 1; }
+.spot.exit::after { content: '➜'; position: absolute; right: 12px; bottom: 12px; font-size: 40px; color: #ffd86b; animation: bob 1s infinite; }
+.ex-hud { position: absolute; left: 0; right: 0; top: 0; height: 110px; display: flex; align-items: center; gap: 24px; padding: 0 40px; z-index: 7; background: linear-gradient(#050b14ee, transparent); transition: opacity .3s; }
+.ex-place { font: 800 40px 'Playfair Display'; color: var(--paper); text-shadow: 0 2px 8px #000; flex: 1; }
+.ex-shards { font: 700 32px 'Playfair Display'; color: #ffd86b; padding: 6px 18px; border: 2px solid var(--gold); border-radius: 30px; background: #160a0cb0; }
+.ex-inv { display: flex; gap: 10px; }
+.ex-inv span { font: 600 22px 'Cormorant Garamond'; padding: 6px 14px; border-radius: 20px; background: #f4efe3; color: var(--ink); border: 2px solid var(--gold); }
+.ex-afer { display: flex; align-items: center; gap: 10px; padding: 4px 18px 4px 4px; border-radius: 40px; border: 3px solid var(--gold); background: var(--burgundy); color: var(--paper); font: 700 24px 'Playfair Display'; cursor: pointer; }
+.ex-afer img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; object-position: 50% 10%; background: #2b2340; }

@@ -195,3 +195,90 @@ export function storybook() {
     </div>`;
   return root;
 }
+
+// Лобби Гранд-отеля «Полночь»: лифт, стойка портье с ключницей, дверь на улицу, ёлка без Звезды.
+export function hotelLobby(state) {
+  const root = document.createElement('div');
+  root.className = 'cn-set';
+  const g = svg('g');
+  g.appendChild(svg('defs', {}, [
+    svg('pattern', { id: 'wall', width: 80, height: 80, patternUnits: 'userSpaceOnUse' }, [
+      svg('rect', { width: 80, height: 80, fill: '#4a1621' }),
+      svg('path', { d: 'M40 8 L50 40 L40 72 L30 40 Z', fill: '#5a1c29' }),
+      svg('circle', { cx: 40, cy: 40, r: 3, fill: '#c9a24a', opacity: 0.5 }),
+    ]),
+    svg('radialGradient', { id: 'lamp' }, [
+      svg('stop', { offset: 0, 'stop-color': '#ffd98a', 'stop-opacity': 0.45 }),
+      svg('stop', { offset: 1, 'stop-color': '#ffd98a', 'stop-opacity': 0 }),
+    ]),
+    svg('linearGradient', { id: 'brass', x1: 0, y1: 0, x2: 1, y2: 0 }, [
+      svg('stop', { offset: 0, 'stop-color': '#8a6a2a' }), svg('stop', { offset: 0.5, 'stop-color': '#e8c873' }), svg('stop', { offset: 1, 'stop-color': '#8a6a2a' }),
+    ]),
+  ]));
+  g.appendChild(svg('rect', { width: 1920, height: 760, fill: 'url(#wall)' }));
+  g.appendChild(svg('rect', { y: 700, width: 1920, height: 60, fill: '#2a0d13' }));
+  g.appendChild(svg('rect', { y: 690, width: 1920, height: 10, fill: '#c9a24a' }));
+  // пол шахматкой
+  for (let r = 0; r < 6; r++) for (let c = -2; c < 26; c++) {
+    const y0 = 760 + r * 56, x0 = c * 80 - r * 6;
+    if ((r + c) % 2) g.appendChild(svg('rect', { x: x0, y: y0, width: 80, height: 56, fill: '#e9e0cc' }));
+    else g.appendChild(svg('rect', { x: x0, y: y0, width: 80, height: 56, fill: '#1b1512' }));
+  }
+  g.appendChild(svg('rect', { y: 760, width: 1920, height: 320, fill: '#000', opacity: 0.25 }));
+  // люстра
+  g.appendChild(svg('circle', { cx: 960, cy: 120, r: 420, fill: 'url(#lamp)' }));
+  g.appendChild(svg('rect', { x: 957, y: 0, width: 6, height: 70, fill: '#c9a24a' }));
+  g.appendChild(svg('path', { d: 'M860 90 Q960 170 1060 90 L1040 120 Q960 180 880 120 Z', fill: 'url(#brass)' }));
+  for (const x of [870, 915, 960, 1005, 1050]) g.appendChild(svg('circle', { cx: x, cy: 96, r: 10, fill: '#fff1c4', class: 'bulb' }));
+
+  // лифт
+  g.appendChild(svg('rect', { x: 140, y: 300, width: 300, height: 460, fill: 'url(#brass)' }));
+  g.appendChild(svg('rect', { x: 160, y: 380, width: 128, height: 380, fill: '#2b2320' }));
+  g.appendChild(svg('rect', { x: 292, y: 380, width: 128, height: 380, fill: '#2b2320' }));
+  for (let i = 0; i < 10; i++) g.appendChild(svg('path', { d: `M${160 + i * 26} 380 l13 190 l-13 190`, stroke: '#c9a24a', 'stroke-width': 3, fill: 'none', opacity: 0.6 }));
+  g.appendChild(svg('path', { d: 'M215 350 A75 75 0 0 1 365 350', stroke: '#2b2320', 'stroke-width': 26, fill: 'none' }));
+  g.appendChild(svg('rect', { x: 286, y: 296, width: 6, height: 56, fill: '#6b1d2a', transform: 'rotate(40 290 350)' }));
+  g.appendChild(svg('text', { x: 290, y: 288, 'text-anchor': 'middle', class: 'sign' }, ['ЛИФТ НА КРЫШУ']));
+
+  // ключница за стойкой
+  const keyTaken = state?.world?.takenBy?.['Золотой ключ'] || state?.player?.secrets?.['Золотой ключ'];
+  g.appendChild(svg('rect', { x: 560, y: 150, width: 460, height: 215, rx: 10, fill: '#2a1810', stroke: '#c9a24a', 'stroke-width': 6 }));
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 8; c++) {
+    const kx = 600 + c * 54, ky = 180 + r * 60;
+    g.appendChild(svg('circle', { cx: kx, cy: ky, r: 5, fill: '#c9a24a' }));
+    const isGold = r === 1 && c === 5;
+    if (isGold && keyTaken) continue;
+    if (r === 2 && c === 2) continue;
+    g.appendChild(svg('path', { d: `M${kx} ${ky + 4} v28 m0 -8 h8 m-8 -6 h6`, stroke: isGold ? '#ffd86b' : '#9a8b6a', 'stroke-width': isGold ? 5 : 3, fill: 'none', class: isGold ? 'glint' : '' }));
+    g.appendChild(svg('circle', { cx: kx, cy: ky + 38, r: isGold ? 9 : 6, fill: 'none', stroke: isGold ? '#ffd86b' : '#9a8b6a', 'stroke-width': isGold ? 4 : 2 }));
+  }
+  // портье за стойкой
+  const porter = svg('image', { href: 'assets/chars/porter.png', x: 660, y: 385, width: 300, height: 300 });
+  g.appendChild(porter);
+  // стойка
+  g.appendChild(svg('rect', { x: 520, y: 640, width: 540, height: 200, fill: '#3b1c22' }));
+  g.appendChild(svg('rect', { x: 505, y: 625, width: 570, height: 26, fill: '#c9a24a' }));
+  g.appendChild(svg('rect', { x: 560, y: 690, width: 460, height: 110, fill: 'none', stroke: '#c9a24a', 'stroke-width': 3, opacity: 0.6 }));
+  g.appendChild(svg('text', { x: 790, y: 760, 'text-anchor': 'middle', class: 'sign big' }, ['ПОРТЬЕ']));
+  g.appendChild(svg('circle', { cx: 990, cy: 612, r: 16, fill: 'url(#brass)' }));
+  g.appendChild(svg('rect', { x: 986, y: 590, width: 8, height: 10, fill: '#c9a24a' }));
+
+  // дверь на улицу
+  g.appendChild(svg('rect', { x: 1130, y: 330, width: 200, height: 430, fill: 'url(#brass)' }));
+  g.appendChild(svg('rect', { x: 1146, y: 346, width: 168, height: 414, fill: '#0f2438' }));
+  g.appendChild(svg('path', { d: 'M1230 346 V760 M1146 553 H1314', stroke: '#c9a24a', 'stroke-width': 6 }));
+  for (let i = 0; i < 12; i++) g.appendChild(svg('circle', { cx: 1160 + Math.random() * 140, cy: 360 + Math.random() * 380, r: 3, fill: '#fff', opacity: 0.7 }));
+  g.appendChild(svg('rect', { x: 1150, y: 280, width: 160, height: 40, rx: 6, fill: '#160a0c', stroke: '#c9a24a', 'stroke-width': 2 }));
+  g.appendChild(svg('text', { x: 1230, y: 309, 'text-anchor': 'middle', class: 'neon small', fill: '#ff6b7a' }, ['ВЫХОД']));
+
+  // ёлка без Звезды
+  g.appendChild(svg('circle', { cx: 1600, cy: 560, r: 300, fill: 'url(#lamp)' }));
+  g.appendChild(tree(1600, 790, 470, false));
+  g.appendChild(svg('circle', { cx: 1600, cy: 330, r: 14, fill: 'none', stroke: '#ffd86b', 'stroke-width': 3, 'stroke-dasharray': '4 6', class: 'glint' }));
+  g.appendChild(svg('rect', { x: 1520, y: 800, width: 160, height: 40, fill: '#6b1d2a' }));
+
+  const s = svg('svg', { width: 1920, height: 1080, viewBox: '0 0 1920 1080', class: 'cn-layer' }, [g]);
+  s.dataset.depth = 1;
+  root.appendChild(s);
+  return root;
+}

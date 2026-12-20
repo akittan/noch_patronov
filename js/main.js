@@ -1,8 +1,10 @@
 import { Cinema } from './cinema.js';
 import { GameAudio } from './audio.js';
-import { nightCity, storybook } from './sets.js';
+import { nightCity, storybook, hotelLobby } from './sets.js';
 import { ROLES, ROLE_ORDER } from './roles.js';
 import { intro } from './scenes/intro.js';
+import { hotelLocation, hotelScenes } from './scenes/hotel.js';
+import { Explorer } from './explore.js';
 
 const C = 'assets/chars/';
 const AFER_MOODS = Object.fromEntries(['calm', 'smug', 'shock', 'angry', 'think', 'soft', 'wave', 'fly'].map(m => [m, `${C}afer-${m}.png`]));
@@ -22,7 +24,7 @@ for (const [id, name, pitch] of [['porter', 'Портье', 0.7], ['pigeon', 'Г
   actors[id] = { name, pitch, portrait: `${C}${id}.png`, html: `<div class="sprite npc ${id}"><img src="${C}${id}.png" alt="${name}"></div>` };
 }
 
-const sets = { nightCity, storybook };
+const sets = { nightCity, storybook, hotelLobby };
 
 const params = new URLSearchParams(location.search);
 const audio = new GameAudio();
@@ -46,7 +48,7 @@ const token = params.get('t');
 function makeState(name, roleId, saved) {
   const role = ROLES[roleId] || ROLES.taxi;
   return saved || {
-    player: { name, roleId, roleTitle: role.title, roleIntro: role.intro, roleWhere: role.where, aferTrust: 0 },
+    player: { name, roleId, roleTitle: role.title, roleIntro: role.intro, roleWhere: role.where, aferTrust: 0, shards: 0, items: [], secrets: {} },
     world: { shards: 0 },
     rel: {},
   };
@@ -60,11 +62,19 @@ async function run(state, link) {
     link.log(ev);
     if (ev.type === 'choice' || ev.type === 'set' || ev.type === 'scene_end') link.save(state, ev.scene);
   };
-  const cinema = new Cinema(document.querySelector('#game'), { state, onEvent: onEv, audio, actors, sets });
-  await cinema.play(intro);
-  state.player.done = { ...(state.player.done || {}), intro: true };
-  if (link) { link.save(state, 'hotel'); await link.flush(); }
-  logEl.textContent += '\nКонец вступления. Состояние: ' + JSON.stringify(state.player, null, 1) + '\n';
+  const claim = link ? item => link.claimSecret(item) : async () => ({ ok: true });
+  const cinema = new Cinema(document.querySelector('#game'), { state, onEvent: onEv, audio, actors, sets, claim });
+  if (!state.player.done?.intro) {
+    await cinema.play(intro);
+    state.player.done = { ...(state.player.done || {}), intro: true };
+    if (link) { link.save(state, 'hotel'); await link.flush(); }
+  }
+  const explorer = new Explorer(cinema, {
+    locations: { ...hotelLocation },
+    scenes: { ...hotelScenes },
+    onLocation: id => link?.save(state, id),
+  });
+  await explorer.go(state.player.location && explorer.locations[state.player.location] ? state.player.location : 'hotel');
 }
 
 if (token) {
@@ -74,7 +84,7 @@ if (token) {
   hello.textContent = 'Открываю твою ссылку…';
   goBtn.disabled = true;
   try {
-    const { PlayerLink, watchConfig } = await import('./net.js');
+    const { PlayerLink, watchConfig, watchClaims } = await import('./net.js');
     const link = new PlayerLink(token);
     const data = await link.claim();
     const role = ROLES[data.roleId] || ROLES.taxi;
@@ -89,7 +99,12 @@ if (token) {
     watchConfig(c => { phase = c.phase; update(); });
     goBtn.onclick = () => {
       audio.unlock();
-      run(makeState(data.name, data.roleId, data.state), link);
+      const state = makeState(data.name, data.roleId, data.state);
+      // чужие секреты видны всем: пустой крючок, имя того, кто успел
+      watchClaims(claims => {
+        state.world.takenBy = Object.fromEntries(Object.entries(claims).filter(([, c]) => c.by !== token).map(([k, c]) => [k, c.name]));
+      });
+      run(state, link);
     };
   } catch (e) {
     hello.textContent = e.message || 'Не получилось подключиться к серверу.';
