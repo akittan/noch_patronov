@@ -95,7 +95,7 @@ export function connectLive({ seat, state, cinema, explorer }) {
         explorer.telegram('ПОЕЗД ДЕДА МОРОЗА', ev.text || 'Где-то под городом загудел поезд. Он идёт за Звездой.', 10000);
         break;
       case 'box': {
-        if (ev.to === seat.code) break; // у самого получателя коробка открывается целиком
+        if (ev.toName === seat.data?.name) break; // у самого получателя коробка открывается целиком
         const v = BOX_CONTENT[ev.content];
         explorer.telegram('РАСПАКОВКА', `${ev.toName} открывает коробку. Внутри ${v?.kind === 'curse' ? 'проклятие' : 'подарок'}: «${v?.name || ev.content}». Кто прислал?`, 9000);
         break;

@@ -146,6 +146,21 @@ $('#cards').onclick = e => {
 };
 
 const link = code => `${location.origin}${location.pathname.replace(/director\.html$/, '')}?t=${encodeURIComponent(code)}`;
+const stageLink = (overlay) => `${location.origin}${location.pathname.replace(/director\.html$/, '')}stage.html?room=${encodeURIComponent(room)}${overlay ? '&overlay' : ''}`;
+$('#onair').onclick = () => {
+  if (!room) return toast('Сначала выбери комнату.');
+  sheet(`<h2>Экран эфира</h2>
+    <p>Эту будку в эфир не выводи: здесь видно крота и отправителей коробок. Для OBS есть отдельный экран, на нём только то, что можно зрителям.</p>
+    <p><b>Афиша пре-шоу</b> (сцена «Таймлайн», 18:40–19:00): гости, их свечи, где они сейчас и хроника ночи.</p>
+    <div class="row"><input class="l1" readonly value="${esc(stageLink(false))}"><button class="plate ok c1">Копировать</button></div>
+    <p><b>Оверлей поверх игры</b> (прозрачный фон, только всплывающие события: печати, конверты, распаковка коробок). Держи его в сцене с матчем 2.</p>
+    <div class="row"><input class="l2" readonly value="${esc(stageLink(true))}"><button class="plate ok c2">Копировать</button></div>
+    <p class="muted">OBS → Источники → + → Браузер → вставить ссылку, ширина 1920, высота 1080. Для оверлея больше ничего не нужно: фон уже прозрачный.</p>`, root => {
+    const copy = (sel, btn) => { navigator.clipboard?.writeText(root.querySelector(sel).value).catch(() => {}); root.querySelector(sel).select(); btn.textContent = 'Скопировано'; };
+    root.querySelector('.c1').onclick = e => copy('.l1', e.target);
+    root.querySelector('.c2').onclick = e => copy('.l2', e.target);
+  });
+};
 const inbox = (code, msg) => addDoc(col(room, 'inbox', code, 'items'), { ...clean(msg), from: 'director', fromName: 'ведущая', at: serverTimestamp(), done: false });
 
 const ACTIONS = {
@@ -450,14 +465,14 @@ $('#boxes').onclick = async e => {
     const id = o.dataset.open, b = S.boxes[id];
     o.disabled = true;
     await inbox(b.to, { kind: 'box', content: b.content, note: b.note || '', fromAfer: b.from === 'afer' });
-    await broadcast({ kind: 'box', to: b.to, toName: S.players[b.to]?.name || '', content: b.content, note: b.note || '' });
+    await broadcast({ kind: 'box', toName: S.players[b.to]?.name || '', content: b.content, note: b.note || '' });
     await updateDoc(rdoc(room, 'boxes', id), { opened: true, openedAt: serverTimestamp() });
     toast(`Коробка для ${S.players[b.to]?.name} открыта у гостя и на оверлее.`);
   }
   if (g) {
     const id = g.dataset.guess, b = S.boxes[id], guessed = g.dataset.g === '1';
     await updateDoc(rdoc(room, 'boxes', id), { guessed });
-    await broadcast({ kind: 'box_reveal', to: b.to, toName: S.players[b.to]?.name || '', fromName: b.fromName || '', guessed, curse: BOX_CONTENT[b.content]?.kind === 'curse' });
+    await broadcast({ kind: 'box_reveal', toName: S.players[b.to]?.name || '', fromName: b.fromName || '', guessed, curse: BOX_CONTENT[b.content]?.kind === 'curse' });
     toast(guessed ? 'Отправитель раскрыт.' : 'Отправитель остаётся тайной.');
   }
 };
