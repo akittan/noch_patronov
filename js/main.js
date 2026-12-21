@@ -7,6 +7,9 @@ import { ROLES, ROLE_ORDER } from './roles.js';
 import { intro } from './scenes/intro.js';
 import { LOCATIONS, SCENES } from './world.js';
 import { Explorer } from './explore.js';
+import { initPerf, watchFps, goFullscreen } from './perf.js';
+
+initPerf();
 
 const C = 'assets/chars/';
 const AFER_MOODS = Object.fromEntries(['calm', 'smug', 'shock', 'angry', 'think', 'soft', 'wave', 'fly'].map(m => [m, `${C}afer-${m}.png`]));
@@ -64,6 +67,8 @@ export function makeState(name, roleId, saved) {
 // ── игра ──
 async function run(state, seat) {
   document.querySelector('.start')?.remove();
+  document.body.classList.add('in-game');
+  watchFps();
   const onEvent = ev => {
     logLocal(ev);
     if (!seat || ev.type === 'line') return;
@@ -117,6 +122,7 @@ const codeIn = bill.querySelector('#code');
 const roleSel = bill.querySelector('#role');
 const you = bill.querySelector('.cast .you');
 const preview = bill.querySelector('.preview-only');
+goBtn.addEventListener('click', goFullscreen, true);
 roleSel.innerHTML = ROLE_ORDER.map(k => `<option value="${k}">${ROLES[k].title}</option>`).join('');
 const urlCode = params.get('t') || params.get('code');
 if (urlCode) codeIn.value = urlCode;

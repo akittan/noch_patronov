@@ -101,7 +101,7 @@ export class Cinema {
         <div class="cn-frame">${frameSVG()}</div>
         <div class="cn-curtain"><i class="l"></i><i class="r"></i></div>
         <div class="cn-grain"></div>
-        <div class="cn-skip">держи Esc — пропустить</div>
+        <div class="cn-skip">${matchMedia('(pointer: coarse)').matches ? 'держи палец — пропустить' : 'держи Esc — пропустить'}</div>
       </div>`;
     const q = s => this.root.querySelector(s);
     this.el = {
@@ -114,6 +114,9 @@ export class Cinema {
     this.actorEls = {};
     this.fit();
     addEventListener('resize', () => this.fit());
+    window.visualViewport?.addEventListener('resize', () => this.fit());
+    addEventListener('orientationchange', () => setTimeout(() => this.fit(), 300));
+    requestAnimationFrame(() => this.fit());
     this.makeSnow(80);
 
     this.advanceResolvers = [];
@@ -134,10 +137,23 @@ export class Cinema {
     addEventListener('keyup', e => {
       if (e.code === 'Escape') { clearTimeout(escTimer); escTimer = null; this.el.skip.classList.remove('on'); }
     });
+    // на телефоне: долгое касание сцены пропускает реплики, как долгий Esc
+    let holdTimer = null;
+    const holdEnd = () => { clearTimeout(holdTimer); holdTimer = null; if (!escTimer) this.el.skip.classList.remove('on'); };
+    this.el.stage.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' || !this.playing) return;
+      if (e.target.closest('.cn-choice, .cn-trial, .ex-hud, .spot, .ex-box, .ex-modal')) return;
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(() => { this.el.skip.classList.add('on'); holdTimer = setTimeout(() => this.skip(), 700); }, 350);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => this.el.stage.addEventListener(t, holdEnd));
+    this.el.stage.addEventListener('contextmenu', e => { if (matchMedia('(pointer: coarse)').matches) e.preventDefault(); });
   }
 
   fit() {
-    const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+    const g = this.root.getBoundingClientRect();
+    const w = g.width || innerWidth, h = g.height || innerHeight;
+    const s = Math.min(w / 1920, h / 1080);
     this.el.stage.style.transform = `translate(-50%,-50%) scale(${s})`;
     this.scale = s;
   }

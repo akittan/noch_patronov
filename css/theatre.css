@@ -605,3 +605,39 @@ button { font: inherit; color: inherit; }
 .lk-wheel.click .lk-win { animation: lkglow 1s ease-out; }
 @keyframes lkclick { 0% { opacity: 0; transform: translate(-50%, 0) scale(.6) } 25% { opacity: 1; transform: translate(-50%, -92px) scale(1.15) } 100% { opacity: 0; transform: translate(-50%, -120px) } }
 @keyframes lkglow { 20% { box-shadow: inset 0 0 0 3px #fff1c6, inset 0 0 20px #000, 0 0 40px #ffb340; } }
+
+/* ── лёгкая графика (телефоны, слабые машины): без смешивания слоёв, размытий и анимаций внутри декораций ── */
+.lite .cn-grain, .lite .cn-fog { display: none; }
+.lite .cn-light { animation: none; }
+.lite .cn-layer { filter: none !important; }
+.lite .cn-set *, .lite .cn-frame * { animation: none !important; }
+.lite .cn-snow i { filter: none; }
+.lite .cn-snow i:nth-child(n+31) { display: none; }
+.lite .cn-actor { filter: none !important; }
+.lite .ex-sign, .lite .ex-afer, .lite .ex-quest { animation: none; }
+.lite .ex-afer.calling { animation: call 1s ease-in-out infinite; }
+
+/* ── касания: подписи точек видны всегда, на телефоне нет наведения ── */
+.touch .spot > span { opacity: .8; font-size: 26px; transform: translate(-50%, -8px); }
+.touch .spot::before { opacity: .55; }
+.touch .ex-holding .spot > span::before { content: 'применить: '; color: var(--gold-hi); }
+.touch .cn-stage { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.touch body { -webkit-user-select: none; user-select: none; }
+.rotate-hint { display: none; }
+@media (orientation: portrait) and (pointer: coarse) {
+  body.in-game .rotate-hint { display: grid; position: fixed; inset: 0; z-index: 100; place-items: center; padding: 40px; text-align: center; background: #0b0406f2; color: var(--gold-hi); font: 28px/1.4 var(--title); }
+}
+
+/* сцена никогда не раздвигает страницу: иначе телефон расширяет вьюпорт и показывает сцену крупным планом */
+#game { position: fixed; inset: 0; overflow: hidden; contain: strict; }
+.cn-stage { transform: translate(-50%, -50%) scale(.2); }
+/* афиша на низком экране: прокрутка без обрезки верха */
+.start { display: flex; }
+.start .bill { margin: auto; }
+@media (max-height: 520px) {
+  .bill { padding: 22px 28px 20px; width: min(560px, 94vw); }
+  .bill h1 { font-size: 38px; }
+  .bill .genre { font-size: 16px; margin: 4px 0 8px; }
+  .bill .house { font-size: 13px; letter-spacing: 4px; }
+  .bill .cast { font-size: 15px; margin: 8px 0; }
+}
