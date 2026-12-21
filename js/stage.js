@@ -15,6 +15,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const STAMPS = { gift: 'Подарок', coal: 'Уголь', keeper: 'Хранитель Звезды' };
+const ENDINGS = { keeper: 'Хранитель Звезды', gift: 'Подарок под ёлкой', coal: 'Мешок угля', quiet: 'Тихий герой', shadow: 'Тёмная лошадка', truth: 'Тот, кто всё понял', debtor: 'Должник ломбарда', favorite: 'Любимчик Афер' };
 const PHASES = { lobby: 'Зал скоро откроется', play: 'Пре-шоу: гости ищут Звезду по всему городу', vip: 'Поезд Деда Мороза прибыл в Депо', finale: 'Финал: Дед Мороз решает судьбу Звезды', closed: 'Занавес. Итоги на шоу' };
 
 if (overlay) { document.body.classList.add('overlay'); document.documentElement.classList.add('overlay'); }
@@ -69,7 +70,7 @@ async function start() {
       if ((v.shards || 0) > (o.shards || 0)) say(`${n} находит осколок Звезды (${v.shards})`, 'gold');
       for (const [id, item] of Object.entries(SECRETS)) if ((v.items || []).includes(item) && !(o.items || []).includes(item)) say(`У ${n} теперь ${item.toLowerCase()}`, 'gold');
       if (v.exposed && v.exposed !== o.exposed) { say(`«Ночной вестник»: ${v.exposed}`, 'red'); pop('news', { text: v.exposed }); }
-      if (v.ending && v.ending !== o.ending) say(`${n}: концовка «${v.ending}»`);
+      if (v.ending && v.ending !== o.ending) say(`${n}: концовка «${ENDINGS[v.ending] || v.ending}»`);
       if (v.questDone && !o.questDone) say(`${n} закрывает личное дело «${QUESTS[v.roleId]?.title || ''}»`, 'gold');
       if (v.headline && v.headline !== o.headline) { say(`«Ночной вестник»: ${v.headline}`, 'red'); pop('news', { text: v.headline, by: n }); }
     }
