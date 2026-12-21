@@ -1,6 +1,7 @@
 // Исследование локаций (point-and-click) поверх движка кат-сцен.
 // Локация: декорация + горячие точки. Клик по точке запускает сцену из битов.
 // Реквизит из шкатулки можно взять «в руку» и применить к точке: spot.uses = { 'Предмет': 'сцена' }.
+import { QUESTS, questStatus, questPaper } from './quests.js';
 import { evalWhen, fill, esc } from './cinema.js';
 import { itemIcon, itemDesc } from './items.js';
 
@@ -54,6 +55,7 @@ export class Explorer {
       <div class="ex-torch"></div>
       <div class="ex-hud off">
         <div class="ex-sign"><small></small><b></b></div>
+        <button class="ex-quest" hidden title="Личное дело"></button>
         <div class="ex-candles"></div>
         <div class="ex-box"></div>
         <button class="ex-afer" title="Позвать Афер"><span class="oval"><img src="assets/chars/afer-soft.png" alt=""></span><span>позвать Афер</span></button>
@@ -66,9 +68,10 @@ export class Explorer {
     const q = s => stage.querySelector(s);
     this.el = {
       hot: q('.ex-hot'), hud: q('.ex-hud'), sign: q('.ex-sign'), candles: q('.ex-candles'), box: q('.ex-box'),
-      afer: q('.ex-afer'), mail: q('.ex-mail'), boxes: q('.ex-boxes'), cursor: q('.ex-cursor'), telegram: q('.ex-telegram'), modal: q('.ex-modal'), torch: q('.ex-torch'),
+      afer: q('.ex-afer'), quest: q('.ex-quest'), mail: q('.ex-mail'), boxes: q('.ex-boxes'), cursor: q('.ex-cursor'), telegram: q('.ex-telegram'), modal: q('.ex-modal'), torch: q('.ex-torch'),
     };
     this.el.afer.addEventListener('click', e => { e.stopPropagation(); this.talkAfer(); });
+    this.el.quest.addEventListener('click', e => { e.stopPropagation(); this.openQuest(); });
     this.el.mail?.addEventListener('click', e => { e.stopPropagation(); this.dropHeld(); this.mail.open(this); });
     this.el.boxes?.addEventListener('click', e => { e.stopPropagation(); this.dropHeld(); this.boxes.open(this); });
     this.el.box.addEventListener('click', e => {
@@ -183,6 +186,7 @@ export class Explorer {
       : '<span class="empty">шкатулка реквизита пуста</span>';
     this.fresh.clear();
     this.el.afer.classList.toggle('calling', !!p.aferCall);
+    this.renderQuest();
     this.stage.classList.toggle('candle', (p.items || []).includes('Свеча'));
     this.mail?.render?.(this);
   }
@@ -257,6 +261,34 @@ export class Explorer {
     this.el.hud.classList.remove('off');
     if (scene.refresh && !next?.location) this.refreshSet(); else this.render();
     if (next?.location) await this.go(next.location);
+  }
+
+  // табличка «Личное дело»: текущий шаг линии своей роли
+  renderQuest() {
+    const p = this.state.player;
+    const s = questStatus(p);
+    const el = this.el.quest;
+    if (!s || !p.questStarted) { el.hidden = true; return; }
+    el.hidden = false;
+    p.questStep = s.done ? s.total : s.i;
+    el.className = 'ex-quest' + (s.done ? ' done' : '') + (s.lost ? ' lost' : '') + (s.ready ? ' ready' : '');
+    el.innerHTML = `<small>личное дело <em>${s.done ? 'закрыто' : `${Math.min(s.i + 1, s.total)} из ${s.total}`}</em></small><b>${esc(s.q.title)}</b><i>${esc(s.text || '')}</i>`;
+    const key = `${s.i}|${s.done}|${s.lost}`;
+    if (this.questKey && this.questKey !== key) { void el.offsetWidth; el.classList.add('new'); this.cinema.audio?.sfx(s.done ? 'chime' : 'page'); }
+    this.questKey = key;
+  }
+
+  openQuest() {
+    if (this.busy) return;
+    this.dropHeld();
+    const p = this.state.player;
+    const { root, close } = this.paper(questPaper(p));
+    root.classList.add('quest-paper');
+    root.querySelector('.qs-finale')?.addEventListener('click', e => {
+      e.stopPropagation();
+      close();
+      this.play(QUESTS[p.roleId].finale);
+    });
   }
 
   talkAfer() {

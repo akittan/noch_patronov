@@ -9,11 +9,17 @@ export const CURSES = {
   hero: { name: 'Чужой выбор', text: 'Героя на матч 2 выбирает чат отправителя.', when: p => (p.dark || 0) >= 2, lock: 'нужно 2 угля за ночь' },
   branch: { name: 'Одна ветка', text: 'Покупать предметы только одной ветки: оружие, живучесть или дух.', when: p => p.pawnDone || p.debt, lock: 'нужна сделка в ломбарде' },
   follow: { name: 'Хвост', text: 'Весь матч ходить хвостом за одним союзником.', when: p => p.roofPass, lock: 'нужно пройти часового на крыше' },
+  // личные: только у своей роли и только после закрытого личного дела
+  trick: { role: 'magician', name: 'Фокус с исчезновением', text: 'Первые 10 минут матча ультимейт «исчез»: пользоваться нельзя.', when: p => p.questDone, lock: 'закрой личное дело' },
+  live: { role: 'reporter', name: 'Прямой репортаж', text: 'Весь матч комментировать свои действия голосом спортивного комментатора.', when: p => p.questDone, lock: 'закрой личное дело' },
+  rights: { role: 'excop', name: 'Право хранить молчание', text: 'После каждой смерти зачитать в войс: «Я имею право хранить молчание…» до конца фразы.', when: p => p.questDone, lock: 'закрой личное дело' },
 };
 export const GIFTS = {
   immunity: { name: 'Иммунитет', text: 'Снять с себя одно проклятие.' },
   pass: { name: 'Передай дальше', text: 'Передать своё проклятие другому гостю.', when: p => (p.light || 0) >= 2, lock: 'нужно 2 света за ночь' },
   cancel: { name: 'Отмена', text: 'Один раз отменить чужой подарок.', when: p => p.knowsTruth || p.pigeonPaid, lock: 'нужно купить слух у голубя или узнать правду' },
+  taxi: { role: 'taxi', name: 'Такси до линии', text: 'Один раз за матч позвать союзника к себе на линию, и он обязан приехать.', when: p => p.questDone, lock: 'закрой личное дело' },
+  patron: { role: 'courier', name: 'Посылка Патрона', text: 'Снять с себя сразу два проклятия.', when: p => p.questDone, lock: 'закрой личное дело' },
 };
 export const BOX_CONTENT = { ...Object.fromEntries(Object.entries(CURSES).map(([k, v]) => [k, { ...v, kind: 'curse' }])), ...Object.fromEntries(Object.entries(GIFTS).map(([k, v]) => [k, { ...v, kind: 'gift' }])) };
 
@@ -35,6 +41,7 @@ export function createBoxes(seat, state) {
       if (!rivals.length) { table.innerHTML = '<p>Соперники ещё не вошли в зал. Загляни сюда чуть позже.</p>'; return; }
       const mine = await seat.myBoxes();
       const opt = (k, v) => {
+        if (v.role && v.role !== p.roleId) return '';
         const ok = !v.when || v.when(p);
         return `<option value="${k}" ${ok ? '' : 'disabled'}>${esc(v.name)}${ok ? '' : ` (${esc(v.lock)})`}</option>`;
       };

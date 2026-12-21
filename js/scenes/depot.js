@@ -1,5 +1,6 @@
 // Финал вечера: поезд Деда Мороза, депо «Северъ», печати и концовки.
 // Дед Мороз стоит на перроне прямо в декорации, поэтому отдельный спрайт-актёр не нужен
+import { QUESTS } from '../quests.js';
 const SANTA_IN = [];
 const SANTA_OUT = [];
 const AFER_IN = [{ type: 'sfx', name: 'halo' }, { type: 'actor', id: 'afer', show: true, mood: 'fly', at: { x: 1540, y: 190 }, float: true, ms: 700 }];
@@ -168,6 +169,9 @@ export function endingScene(state, finale) {
     { type: 'set', vars: { 'player.ending': id } },
     { type: 'title', over: 'Твоя концовка', text: T[0], under: '', hold: 4200 },
     { type: 'narr', text: T[1] },
+    { type: 'call', fn: c => { const q = QUESTS[c.state.player.roleId]; c.state.player.questTitle = q?.title || ''; } },
+    { type: 'narr', when: 'player.questDone', text: 'Личное дело «{player.questTitle}» закрыто: {player.questResult}.' },
+    { type: 'narr', when: 'player.questStarted && !player.questDone', text: 'А личное дело «{player.questTitle}» так и осталось открытым. Город умеет ждать до следующего Нового года.' },
     { type: 'narr', when: "player.debt && player.verdict", text: 'И ещё. Утром в дверь постучат три раза. Крыса пришла за долгом.' },
     { type: 'actor', id: 'afer', show: true, mood: 'soft', at: { x: 1500, y: 190 }, float: true },
     { type: 'line', who: 'afer', when: "player.blessing == 'deal'", mood: 'smug', text: 'А теперь цена. Помнишь, ты согласился на что угодно? Скажи своему чату, что Афер Гопо самый красивый ангел этого города. Громко. Я жду.' },

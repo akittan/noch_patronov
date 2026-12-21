@@ -75,3 +75,4 @@ html.overlay, body.onair.overlay { background: transparent; }
 .pp-reveal p { font: 36px var(--hand); color: #ff9a8a; text-shadow: 0 2px 4px #000; margin: 6px 0 0; }
 .air-note { display: none; place-items: center; font: 30px var(--text); color: var(--bone); }
 .air-note.on { display: grid; }
+.pp-card.news .by { margin-top: 16px; font: 26px var(--hand); color: var(--blood); }

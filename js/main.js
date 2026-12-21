@@ -89,6 +89,13 @@ async function run(state, seat) {
     await Promise.all(Object.keys(state.world.rivals || {}).map(code => seat.send(code, { kind: 'letter', text }).catch(() => null)));
     cinema.emit('truth_told', { to: Object.keys(state.world.rivals || {}).length });
   };
+  // экстренный выпуск «Ночного вестника» от журналиста: письмо всем соперникам
+  cinema.onHeadline = async headline => {
+    if (!seat) return;
+    const text = `ЭКСТРЕННЫЙ ВЫПУСК «Ночного вестника»: ${headline} Репортаж: ${state.player.name}.`;
+    await Promise.all(Object.keys(state.world.rivals || {}).map(code => seat.send(code, { kind: 'letter', text }).catch(() => null)));
+    cinema.emit('headline', { text: headline });
+  };
   explorer.onTrain = () => explorer.play('train_arrival');
   if (seat) (await import('./live.js')).connectLive({ seat, state, cinema, explorer });
   // для репетиций и автотестов: доступ к состоянию из консоли (на боевом сервере правила всё равно проверяют каждое действие)

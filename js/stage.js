@@ -6,6 +6,7 @@ import { ROLES } from './roles.js';
 import { LOCATIONS, SECRETS } from './world.js';
 import { BOX_CONTENT } from './boxes.js';
 import { nightCity } from './sets.js';
+import { QUESTS } from './quests.js';
 
 const params = new URLSearchParams(location.search);
 const room = params.get('room');
@@ -69,6 +70,8 @@ async function start() {
       for (const [id, item] of Object.entries(SECRETS)) if ((v.items || []).includes(item) && !(o.items || []).includes(item)) say(`У ${n} теперь ${item.toLowerCase()}`, 'gold');
       if (v.exposed && v.exposed !== o.exposed) { say(`«Ночной вестник»: ${v.exposed}`, 'red'); pop('news', { text: v.exposed }); }
       if (v.ending && v.ending !== o.ending) say(`${n}: концовка «${v.ending}»`);
+      if (v.questDone && !o.questDone) say(`${n} закрывает личное дело «${QUESTS[v.roleId]?.title || ''}»`, 'gold');
+      if (v.headline && v.headline !== o.headline) { say(`«Ночной вестник»: ${v.headline}`, 'red'); pop('news', { text: v.headline, by: n }); }
     }
   }
   function drawCast() {
@@ -165,7 +168,7 @@ function render(kind, d) {
   if (kind === 'mole') return `<div class="pp-card"><small>Афер Гопо</small><b>Конверты розданы</b><p>Каждый гость получил конверт. В одном из них тайное задание на первый матч. Среди нас крот.</p></div>`;
   if (kind === 'train') return `<div class="pp-card"><small>Депо «Северъ»</small><b>Поезд прибыл</b><p>Дед Мороз вышел на перрон. Сейчас он решит, кто получит подарок, а кто уголь.</p></div>`;
   if (kind === 'stamp') return `<div class="pp-card"><small>Печать Деда Мороза</small><b>${esc(d.name)}</b><div class="pp-seal">${esc(d.stamp)}</div>${d.note ? `<p>«${esc(d.note)}»</p>` : ''}</div>`;
-  if (kind === 'news') return `<div class="pp-card news"><small>«Ночной вѣстникъ» · сенсация</small><p>${esc(d.text)}</p></div>`;
+  if (kind === 'news') return `<div class="pp-card news"><small>«Ночной вѣстникъ» · ${d.by ? 'экстренный выпуск' : 'сенсация'}</small><p>${esc(d.text)}</p>${d.by ? `<p class="by">Репортаж: ${esc(d.by)}</p>` : ''}</div>`;
   if (kind === 'tele') return `<div class="pp-tele"><b>${esc(d.head)}</b><span>${esc(d.text)}</span></div>`;
   if (kind === 'box') {
     const v = BOX_CONTENT[d.content] || { name: d.content, text: '', kind: 'gift' };

@@ -9,6 +9,7 @@ import { ITEMS, itemIcon } from './items.js';
 import { LOCATIONS, SCENES, SCENE_NAMES, SECRETS, INBOX_NAMES, TRIAL_NAMES } from './world.js';
 import { MOLE_TASKS } from './scenes/mole.js';
 import { BOX_CONTENT, CURSES } from './boxes.js';
+import { QUESTS } from './quests.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -120,6 +121,7 @@ function renderCards() {
       st.banned?.until > now && `под ордером: ${locTitle(st.banned.location)}`,
       pub.exposed && 'разоблачён в «Вестнике»',
       st.blessing && `сделка с Афер: ${st.blessing}`,
+      questTag(pl, pub),
     ].filter(Boolean);
     return `<article class="card${online ? ' online' : ''}${pl.kind === 'santa' ? ' santa' : ''}" data-code="${code}">
       <div class="head"><i class="flame" title="${online ? 'в сети' : 'не в сети'}"></i><b>${esc(pl.name)}</b><span>${esc(roleTitle(pl.roleId, pl.kind))}</span><code>${code}</code></div>
@@ -256,6 +258,13 @@ $('#gAdd').onclick = async () => {
 };
 
 // ── хроника ──
+// личное дело роли на карточке гостя
+function questTag(pl, pub) {
+  const q = QUESTS[pl.roleId];
+  if (!q || pl.kind === 'santa' || pub.questStep == null) return null;
+  return pub.questDone ? `дело «${q.title}» закрыто` : `дело «${q.title}»: шаг ${Math.min(pub.questStep + 1, q.steps.length)} из ${q.steps.length}`;
+}
+
 function describe(ev) {
   const d = ev.data || {};
   const nm = c => S.players[c]?.name || c;
@@ -274,7 +283,15 @@ function describe(ev) {
     case 'verdict': return `получил(а) печать: ${STAMP_NAMES[d.stamp] || d.stamp}${d.note ? ` · «${d.note}»` : ''}`;
     case 'ending': return `концовка: ${d.title || d.id}`;
     case 'trial': return `${d.ok ? 'прошёл(ла)' : 'провалил(а)'} испытание «${TRIAL_NAMES[d.game] || d.game}»${d.game === 'scale' && d.ok ? `: отдал(а) ${(d.items || []).join(', ') || 'ничего'}${d.soul ? ' и кусочек души' : ''}` : ''}`;
-    case 'truth': return d.how === 'tree' ? 'вернул(а) Ёлке букву «Ё» и узнал(а) всю правду' : 'прочитал(а) гроссбух крысы и узнал(а) правду про Ёлку';
+    case 'truth': return { tree: 'вернул(а) Ёлке букву «Ё» и узнал(а) всю правду', ledger: 'прочитал(а) гроссбух крысы и узнал(а) правду про Ёлку',
+      parcel: 'доставил(а) Ёлке посылку Деда Мороза и узнал(а) правду', scoop: 'напечатал(а) правду про Ёлку в «Вестнике»', case: 'закрыл(а) дело: виновна Ёлка' }[d.how] || 'узнал(а) правду про Ёлку';
+    case 'quest': {
+      const q = QUESTS[S.players[ev.code]?.roleId];
+      if (d.done) return `закрыл(а) личное дело «${q?.title || ''}»: ${d.result || ''}`;
+      if (d.witness) return 'записал(а) показания свидетеля';
+      return `личное дело «${q?.title || ''}»: шаг ${d.step}`;
+    }
+    case 'headline': return `напечатал(а) в «Вестнике»: ${d.text}`;
     case 'truth_told': return `разослал(а) правду про Ёлку всем (${d.to})`;
     case 'envelope': return d.mole ? 'вскрыл(а) конверт Афер: это КРОТ' : 'вскрыл(а) конверт Афер: пусто';
     case 'box_packed': return `упаковал(а) коробку для ${nm(d.to)}: ${BOX_CONTENT[d.content]?.kind === 'curse' ? 'проклятие' : 'подарок'} «${BOX_CONTENT[d.content]?.name || d.content}»`;

@@ -113,6 +113,7 @@ export class Seat {
       exposed: p.exposed ?? null, status: p.status ?? null,
       trust: p.aferTrust || 0, gave: p.gave ?? null, gaveChoice: p.gaveChoice ?? null, verdict: p.verdict ?? null,
       aferTalks: p.aferTalks || 0, debt: p.debt || 0, knowsTruth: p.knowsTruth ?? null, truthChoice: p.truthChoice ?? null, treeTold: !!p.treeTold,
+      questStep: p.questStep ?? null, questDone: !!p.questDone, questResult: p.questResult ?? null, headline: p.headline ?? null,
       ...extra,
     };
   }

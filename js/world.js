@@ -4,9 +4,12 @@ import { streetLocation, streetScenes } from './scenes/street.js';
 import { roofsLocation, roofsScenes } from './scenes/roofs.js';
 import { cellarLocation, cellarScenes } from './scenes/cellar.js';
 import { depotLocation, depotScenes } from './scenes/depot.js';
+import { questScenes, applyQuestUses, QUEST_SCENE_NAMES } from './quests.js';
 
 export const LOCATIONS = { ...hotelLocation, ...streetLocation, ...roofsLocation, ...cellarLocation, ...depotLocation };
-export const SCENES = { ...hotelScenes, ...streetScenes, ...roofsScenes, ...cellarScenes, ...depotScenes };
+export const SCENES = { ...hotelScenes, ...streetScenes, ...roofsScenes, ...cellarScenes, ...depotScenes, ...questScenes };
+// предметы личных дел, которые принимают портье, Ёлка, крыса и голубь
+applyQuestUses(LOCATIONS);
 
 // названия сцен для хроники ведущей
 export const SCENE_NAMES = {
@@ -18,13 +21,14 @@ export const SCENE_NAMES = {
   roofs_enter: 'поднялся на крыши', snowman: 'снеговик-часовой', snowman_carrot: 'отдал снеговику морковку', snowman_badge: 'показал снеговику значок',
   vane: 'флюгер', clock: 'башенные часы', sweep: 'трубочист', crow: 'ворона', cat_stash: 'кошачий тайник',
   cellar_enter: 'спустился в подвал ломбарда', ledger: 'читает гроссбух крысы', bell_jar: 'стеклянный колпак', jar_shard: 'банка с осколком', safe: 'сейф', shelves: 'полки с заложенным',
+  ...QUEST_SCENE_NAMES,
   train_arrival: 'встречает поезд', santa_talk: 'говорит с Дедом Морозом', wall: 'стена улик', loco: 'паровоз', verdict: 'получает печать', ending: 'концовка',
 };
 
 // секреты мира (id документа в claims → как называть)
 export const SECRETS = { goldkey: 'Золотой ключ', yo: 'Буква «Ё»', carrot: 'Морковка' };
 
-export const TRIAL_NAMES = { sign: 'вывеска', scale: 'весы ломбарда', jumps: 'прыжки по крышам', clock: 'башенные часы' };
+export const TRIAL_NAMES = { sign: 'вывеска', scale: 'весы ломбарда', jumps: 'прыжки по крышам', clock: 'башенные часы', lockbox: 'шкатулка крысы' };
 
 export const INBOX_NAMES = {
   whisper: 'шёпот Афер', gift: 'подарок', take: 'пропажу', curse: 'гирлянду на шею', move: 'перенос', play: 'сцену',

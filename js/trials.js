@@ -132,7 +132,12 @@ export const PAWN = {
   'Посылка для Ёлки': [3, 'Посылка для Ёлки… Тяжёлая. Тикает? Нет? Беру.'],
   'Блокнот репортёра': [1, 'Блокнот с чужими секретами? Почитаю на ночь.'],
   'Полицейский значок': [2, 'Значок! Наконец-то у меня будет ордер на всё.'],
-  'Колода фокусника': [3, 'Колода, в которой все карты козыри. Моя прелесть.'],
+  'Колода без масти': [3, 'Моя прелесть вернулась? Беру обратно, и на этот раз навсегда.'],
+  'Квитанция счётчика': [1, 'Бумажка с чужим долгом. Долги я люблю.'],
+  'Чаевые от Ёлки': [2, 'Тёплая шишка. Подложу под подушку.'],
+  'Расписка Ёлки': [1, 'Подпись Ёлки! Подделаю пару векселей.'],
+  'Первая полоса': [1, 'Газета? Заверну в неё селёдку.'],
+  'Протокол': [1, 'Протокол? Сожгу на всякий случай. Беру.'],
 };
 const SOUL = 3;
 
@@ -368,4 +373,83 @@ async function clock(c, b) {
   });
 }
 
-export const TRIALS = { sign, scale, jumps, clock };
+
+// ───────────── Шкатулка крысы: колёсики с цифрами, правильная цифра щёлкает под пальцами ─────────────
+async function lockbox(c, b) {
+  const n = b.wheels || 3;
+  const code = Array.from({ length: n }, () => Math.floor(Math.random() * 10));
+  const val = code.map(d => (d + 3 + Math.floor(Math.random() * 5)) % 10); // начинаем не на правильной цифре
+  const tries = b.tries || 3;
+  const timer = b.timer || 60000;
+  const f = frame(c, { kind: 'ловкость рук', title: b.title || 'Шкатулка', hint: b.hint, timer, cls: 'tr-lock' });
+  f.body.innerHTML = `<div class="lk-box">${code.map((_, i) => `<div class="lk-wheel" data-i="${i}">
+      <button class="lk-up" aria-label="вверх">▲</button>
+      <div class="lk-win"><i class="prev"></i><b></b><i class="next"></i></div>
+      <button class="lk-down" aria-label="вниз">▼</button><span class="lk-spark">щёлк</span></div>`).join('')}</div>
+    <div class="tr-row"><button class="tr-btn open">Открыть крышку</button></div>
+    <div class="tr-keys">← → выбрать колёсико · ↑ ↓ крутить · Enter открыть · попыток без шума: <b class="lk-left">${tries}</b></div>`;
+  const wheels = [...f.body.querySelectorAll('.lk-wheel')];
+  let sel = 0, left = tries, done = false;
+  const draw = () => wheels.forEach((w, i) => {
+    w.classList.toggle('sel', i === sel);
+    w.querySelector('b').textContent = val[i];
+    w.querySelector('.prev').textContent = (val[i] + 9) % 10;
+    w.querySelector('.next').textContent = (val[i] + 1) % 10;
+  });
+  draw();
+  return new Promise(res => {
+    const finish = async ok => {
+      if (done) return;
+      done = true;
+      clearTimeout(to);
+      removeEventListener('keydown', onKey);
+      await wait(ok ? 1600 : 1000);
+      await f.close();
+      res({ ok, data: { tries: tries - left } });
+    };
+    const turn = (i, d) => {
+      if (done) return;
+      sel = i;
+      val[i] = (val[i] + d + 10) % 10;
+      c.audio?.sfx('tick');
+      draw();
+      const w = wheels[i];
+      w.classList.remove('click');
+      if (val[i] === code[i]) { void w.offsetWidth; w.classList.add('click'); c.audio?.sfx('pick'); }
+    };
+    const open = () => {
+      if (done) return;
+      if (val.every((v, i) => v === code[i])) {
+        f.host.classList.add('win');
+        f.msg(b.win || 'Крышка поддаётся без звука.', false, 0);
+        c.audio?.sfx('chime');
+        return finish(true);
+      }
+      left--;
+      f.body.querySelector('.lk-left').textContent = left;
+      f.host.classList.remove('shake'); void f.host.offsetWidth; f.host.classList.add('shake');
+      c.audio?.sfx('blackout');
+      if (left <= 0) { f.msg('Крышка грохнула. Под шкафом стихло: крыса услышала.', true, 0); return finish(false); }
+      f.msg(`Заперто. Крышка звякнула, крыса под шкафом насторожилась. Ещё ${left === 1 ? 'одна попытка' : left + ' попытки'}.`, true);
+    };
+    wheels.forEach((w, i) => {
+      w.querySelector('.lk-up').addEventListener('click', e => { e.stopPropagation(); turn(i, 1); });
+      w.querySelector('.lk-down').addEventListener('click', e => { e.stopPropagation(); turn(i, -1); });
+      w.addEventListener('wheel', e => { e.preventDefault(); turn(i, e.deltaY < 0 ? 1 : -1); }, { passive: false });
+    });
+    f.body.querySelector('.open').addEventListener('click', e => { e.stopPropagation(); open(); });
+    const onKey = e => {
+      if (e.code === 'ArrowLeft') { sel = (sel + n - 1) % n; draw(); }
+      else if (e.code === 'ArrowRight') { sel = (sel + 1) % n; draw(); }
+      else if (e.code === 'ArrowUp') turn(sel, 1);
+      else if (e.code === 'ArrowDown') turn(sel, -1);
+      else if (e.code === 'Enter') open();
+      else return;
+      e.preventDefault();
+    };
+    addEventListener('keydown', onKey);
+    const to = setTimeout(() => { f.msg('Крыса вылезает из-под шкафа с монетой в зубах.', true, 0); finish(false); }, timer);
+  });
+}
+
+export const TRIALS = { sign, scale, jumps, clock, lockbox };

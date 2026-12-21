@@ -4,6 +4,7 @@ import { Cinema, esc } from './cinema.js';
 import { actors, sets } from './main.js';
 import { ROLES } from './roles.js';
 import { itemIcon } from './items.js';
+import { QUESTS } from './quests.js';
 
 const SACK = ['Леденец', 'Свеча', 'Билет на поезд', 'Счастливая монета', 'Блёстки со Звезды'];
 const STAMP_NAMES = { gift: 'Подарок', coal: 'Уголь', keeper: 'Хранитель Звезды' };
@@ -80,6 +81,8 @@ export async function runSanta({ seat, data, audio }) {
         ${v.exposed ? `<p class="news">«Вестник»: ${esc(v.exposed)}</p>` : ''}
         ${v.debt ? `<p class="news">Должен Ломбарду душ: ${v.debt === 1 ? 'кусочек души' : v.debt + ' долга'}</p>` : ''}
         ${v.knowsTruth ? `<p class="news">Знает правду про Ёлку${v.treeTold ? ' и вернул(а) ей букву «Ё»' : ''}${v.truthChoice === 'keep' ? ', но молчит' : v.truthChoice === 'tell' ? ' и рассказал(а) всем' : ''}</p>` : ''}
+        ${v.questDone ? `<p class="news">Личное дело «${esc(QUESTS[v.roleId]?.title || '')}»: ${esc(v.questResult || 'закрыто')}</p>` : ''}
+        ${v.headline ? `<p class="news">Напечатал(а) в «Вестнике»: ${esc(v.headline)}</p>` : ''}
         <div class="sb-items">${(v.items || []).map(i => `<span title="${esc(i)}">${itemIcon(i)}</span>`).join('')}</div>
         <input class="sb-note" maxlength="200" placeholder="слово Деда Мороза (необязательно)" value="${esc(vd?.note || '')}">
         <select class="sb-gift"><option value="">из мешка: ничего</option>${SACK.map(i => `<option ${vd?.gift === i ? 'selected' : ''}>${esc(i)}</option>`).join('')}</select>

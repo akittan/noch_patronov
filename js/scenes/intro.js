@@ -1,5 +1,7 @@
 // Вступление «Украденной Звезды»: новогодняя сказка, рассказывает Афер Гопо.
 // id реплик (voice) нужны для записи озвучки: assets/vo/intro_XX.mp3
+import { prologueBeats } from '../quests.js';
+
 export const intro = {
   id: 'intro',
   beats: [
@@ -53,6 +55,8 @@ export const intro = {
     { type: 'actor', id: 'afer', mood: 'think', at: { x: 1480, y: 190 } },
     { type: 'line', who: 'afer', mood: 'think', voice: 'intro_13', text: 'Так. Кто тут у нас. {player.name}, {player.roleTitle}.' },
     { type: 'line', who: 'afer', text: '{player.roleIntro}' },
+    // личный пролог-воспоминание роли (quests.js)
+    ...prologueBeats(),
     { type: 'line', who: 'afer', mood: 'smug', text: '{player.roleWhere} Совпадение? У ангелов не бывает совпадений.' },
     { type: 'line', who: 'afer', mood: 'calm', voice: 'intro_14', text: 'Сегодня Звезду ищешь не только ты. По городу уже бегают другие. Кто найдёт осколки первым, тот и забирает.' },
 
