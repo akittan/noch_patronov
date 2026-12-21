@@ -38,6 +38,8 @@ button { font: inherit; color: inherit; }
 
 /* свет: виньетка и дыхание свечей */
 .cn-light { position: absolute; inset: 0; z-index: 5; pointer-events: none; background: radial-gradient(ellipse 75% 70% at 50% 48%, transparent 40%, #05020399 78%, #050203ee 100%); animation: breathe 4.3s ease-in-out infinite; }
+/* тёплая рампа снизу: сцену подсвечивают свечи у края */
+.cn-light::after { content: ''; position: absolute; left: 0; right: 0; bottom: 84px; height: 300px; background: linear-gradient(to top, #ffb2582e, #ff9a4a12 45%, transparent); mix-blend-mode: screen; }
 @keyframes breathe { 50% { opacity: .86 } 63% { opacity: .95 } }
 .cn-grain { position: absolute; inset: -40px; z-index: 15; pointer-events: none; opacity: .09; mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -83,6 +85,12 @@ button { font: inherit; color: inherit; }
 .cn-actor img { display: block; height: 700px; -webkit-mask-image: linear-gradient(#000 76%, transparent); mask-image: linear-gradient(#000 76%, transparent);
   filter: drop-shadow(0 0 1px #000) drop-shadow(-6px 0 18px #ffb35a33) drop-shadow(14px 18px 30px #000c); }
 .cn-actor.talk img { filter: drop-shadow(0 0 1px #000) drop-shadow(-6px 0 26px #ffcf7a55) drop-shadow(14px 18px 30px #000c) brightness(1.06); }
+/* луч софита на того, кто говорит, и пятно света на полу */
+.cn-actor::before { content: ''; position: absolute; left: 50%; bottom: -40px; width: 820px; height: 1260px; transform: translateX(-50%); z-index: -1; pointer-events: none; opacity: 0; transition: opacity .7s;
+  background: radial-gradient(ellipse 34% 5% at 50% 97%, #ffd9925c, transparent 100%), linear-gradient(to top, #ffd99230, #ffd99214 55%, transparent 92%);
+  clip-path: polygon(16% 100%, 84% 100%, 57% 0, 43% 0); mix-blend-mode: screen; }
+.cn-actor.talk::before { opacity: 1; }
+.lite .cn-actor::before { display: none; }
 /* Афер Гопо — ангел на ниточках */
 .cn-actor.afer .sprite::before, .cn-actor.afer .sprite::after { content: ''; position: absolute; bottom: 64%; width: 1px; height: 1400px; background: linear-gradient(transparent, #e8dcc0aa 70%, #e8dcc0); }
 .cn-actor.afer .sprite::before { left: 34%; }
@@ -95,7 +103,11 @@ button { font: inherit; color: inherit; }
 .cn-line { position: absolute; left: 50%; bottom: 112px; width: 1380px; transform: translate(-50%, 16px); opacity: 0; transition: opacity .35s, transform .35s; z-index: 7; pointer-events: none; text-align: center; }
 .cn-line.on { opacity: 1; transform: translate(-50%, 0); }
 .cn-line.dim { opacity: .35; }
-.cn-line::before, .cn-narr::before { content: ''; position: absolute; inset: -70px -160px -40px; z-index: -1; background: radial-gradient(ellipse 50% 50% at 50% 55%, #050203ee 0, #050203b0 45%, transparent 75%); }
+.cn-line::before, .cn-narr::before { content: ''; position: absolute; inset: -84px -230px -60px; z-index: -1; background: radial-gradient(ellipse 58% 62% at 50% 58%, #070304f4 0, #070304e6 42%, #07030499 68%, transparent 100%); }
+/* латунная нить либретто над репликой */
+.cn-line::after, .cn-narr::after { content: ''; position: absolute; left: 50%; top: -22px; width: 760px; height: 12px; transform: translateX(-50%); z-index: -1; opacity: .75;
+  background: linear-gradient(90deg, transparent, #c9a24a 30%, #c9a24a 47%, transparent 47%, transparent 53%, #c9a24a 53%, #c9a24a 70%, transparent) center / 100% 1px no-repeat, radial-gradient(circle, #a3141f 0 4px, transparent 5px) center / 12px 12px no-repeat; }
+.cn-narr::after { top: -30px; }
 .cn-who { display: flex; justify-content: center; align-items: baseline; gap: 14px; margin-bottom: 10px; }
 .cn-who b { font: 400 30px var(--title); color: var(--gold-hi); letter-spacing: 2px; text-shadow: 0 0 18px #c9a24a66; }
 .cn-who b::before, .cn-who b::after { content: '·'; color: var(--blood); margin: 0 12px; }
@@ -115,7 +127,7 @@ button { font: inherit; color: inherit; }
 .cn-narr-text::first-letter, .cn-narr-text span:first-child { font: 400 78px var(--title); color: var(--blood); font-style: normal; text-shadow: 0 0 20px #a3141f66; }
 
 /* титры действия */
-.cn-title { position: absolute; inset: 0; display: grid; place-items: center; z-index: 8; opacity: 0; transition: opacity 1s; pointer-events: none; }
+.cn-title { position: absolute; inset: 0; display: grid; place-items: center; z-index: 8; opacity: 0; transition: opacity 1s; pointer-events: none; background: radial-gradient(ellipse 46% 34% at 50% 50%, #070304e0 0, #070304a8 55%, transparent 100%); }
 .cn-title.on { opacity: 1; }
 .cn-card-title { text-align: center; padding: 40px 120px; }
 .cn-card-title small { font: 24px var(--hand); color: var(--blood); letter-spacing: 6px; }
@@ -496,7 +508,7 @@ button { font: inherit; color: inherit; }
 
 /* ── подвал: темно, видно только то, что под фонарём; со свечой круг шире ── */
 .cn-stage.cellar .ex-torch { display: block; transition: opacity .5s;
-  background: radial-gradient(circle var(--torch, 300px) at var(--mx, 960px) var(--my, 540px), #0000 0, #0000 35%, #000000f0 100%); }
+  background: radial-gradient(circle var(--torch, 320px) at var(--mx, 960px) var(--my, 540px), #0000 0, #0000 38%, #0a0406d4 100%); }
 .cn-stage.cellar.candle { --torch: 460px; }
 .cn-stage.cellar.in-scene .ex-torch { opacity: .55; }
 .paper .ledger { margin-top: 18px; padding: 20px 26px; background: repeating-linear-gradient(#e6d6b2 0 38px, #c9b48a 38px 39px); box-shadow: inset 0 0 0 2px #b39a6a; }

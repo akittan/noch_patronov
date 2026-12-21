@@ -85,7 +85,7 @@ export function signStreet(state) {
     <circle cx="740" cy="860" r="32" fill="none" stroke="${INK}" stroke-width="8"/><circle cx="910" cy="860" r="32" fill="none" stroke="${INK}" stroke-width="8"/>
     <path d="M740 828 V892 M708 860 H772 M910 828 V892 M878 860 H942" stroke="${INK}" stroke-width="3"/>
     <rect x="730" y="724" width="80" height="36" fill="#5e3a1a"/><rect x="826" y="724" width="80" height="36" fill="#5e3a1a"/>
-    <rect x="760" y="672" width="130" height="24" fill="#efe3c4"/><text x="825" y="690" font-size="16" text-anchor="middle" fill="#14402a" style="font-family:var(--hand)">ЗЕЛЕНЬ · закрыто</text>`;
+    <rect x="738" y="672" width="174" height="24" fill="#efe3c4"/><text x="825" y="690" font-size="16" text-anchor="middle" fill="#14402a" style="font-family:var(--hand)">ЗЕЛЕНЬ · закрыто</text>`;
   mid += carrotGone
     ? `<path d="M840 728 h40" stroke="#efe3c4" stroke-width="3"/><text x="866" y="752" font-size="12" text-anchor="middle" fill="#efe3c4" style="font-family:var(--hand)">пусто</text>`
     : `<g class="glint"><path d="M836 742 L880 726 q8 0 4 8 Z" fill="#e8701e"/><path d="M880 726 l10 -8 M882 730 l12 -2" stroke="#3a8a3a" stroke-width="3"/></g>${glow(860, 736, 40, 26, 'warm')}`;
@@ -106,7 +106,7 @@ export function signStreet(state) {
   for (let i = 0; i < 30; i++) mid += `<circle cx="${(1136 + r() * 220).toFixed(0)}" cy="${(586 + r() * 220).toFixed(0)}" r="${(2 + r() * 6).toFixed(1)}" fill="#fff" opacity=".18"/>`;
   // дверь
   mid += `<rect x="1400" y="580" width="130" height="300" fill="#1c0c08"/><rect x="1412" y="592" width="106" height="120" fill="#2b1510"/><rect x="1412" y="724" width="106" height="140" fill="#2b1510"/>
-    <circle cx="1508" cy="740" r="7" fill="url(#brass)"/><rect x="1418" y="548" width="94" height="26" fill="#efe3c4"/><text x="1465" y="566" font-size="13" text-anchor="middle" fill="#5c0d16" style="font-family:var(--hand)">стучать трижды</text>`;
+    <circle cx="1508" cy="740" r="7" fill="url(#brass)"/><rect x="1406" y="548" width="118" height="26" fill="#efe3c4"/><text x="1465" y="566" font-size="13" text-anchor="middle" fill="#5c0d16" style="font-family:var(--hand)">стучать трижды</text>`;
   mid += garland(r, 1090, 1550, 530, 40);
   // E. газетный киоск и голубь
   mid += facade(r, 1560, 520, 260, 880, { color: '#1a0c14', lit: 0.3, cols: 5, tank: true });
@@ -114,7 +114,7 @@ export function signStreet(state) {
     <rect x="1630" y="590" width="210" height="160" fill="url(#win-warm)" opacity=".65"/>${glow(1735, 670, 140, 110, 'warm')}`;
   for (let i = 0; i < 5; i++) mid += `<g transform="rotate(${(-6 + i * 3)} ${1650 + i * 40} 640)"><rect x="${1636 + i * 40}" y="606" width="36" height="52" fill="#e9dcbc"/><path d="M${1640 + i * 40} 616 h28 M${1640 + i * 40} 624 h22 M${1640 + i * 40} 632 h26" stroke="#2a1a12" stroke-width="2"/></g>`;
   mid += `<rect x="1630" y="770" width="210" height="40" fill="${INK}"/><text class="neon small" x="1735" y="798" font-size="19" fill="#ffd27a" text-anchor="middle">НОЧНОЙ ВѢСТНИКЪ</text>`;
-  mid += `<image href="assets/chars/pigeon.png" x="1640" y="300" width="200" height="221"/>`;
+  mid += `<image href="assets/chars/pigeon.png" x="1638" y="298" width="203" height="224"/>`;
   mid += snowcap(r, 1590, 516, 290, 10);
   // мостовая
   mid += `<path d="M${X} 880 H${X + BW} V1080 H${X} Z" fill="#170d12"/>`;
@@ -210,15 +210,15 @@ export function roofs(state) {
   const hh = p.clockDone ? 0 : 9 * 30 + 35 * 0.5, mm = p.clockDone ? 0 : 35 * 6;
   roof += `<path d="M450 440 L450 380" stroke="#0b0709" stroke-width="9" stroke-linecap="round" transform="rotate(${hh} 450 440)"/><path d="M450 440 L450 350" stroke="#0b0709" stroke-width="5" stroke-linecap="round" transform="rotate(${mm} 450 440)"/><circle cx="450" cy="440" r="9" fill="#c9a24a"/>`;
   if (p.clockDone) roof += `<rect x="420" y="570" width="60" height="50" fill="#0b0709" stroke="#c9a24a" stroke-width="2"/>${glow(450, 596, 40, 30, 'warm')}`;
-  // буквы вывески с изнанки: «ЬЧОНЛОП»
+  // вывеска «ПОЛНОЧЬ» с изнанки: буквы стоят задом наперёд и зеркально
   roof += `<path d="M640 840 V560 M1180 840 V560 M640 700 L1180 600 M640 600 L1180 700" stroke="${INK}" stroke-width="7"/>`;
   [...'ЬЧОНЛОП'].forEach((ch, i) => {
     const x = 690 + i * 74;
-    roof += `${glow(x, 560, 54, 60, 'warm', i % 3 ? '' : 'flick')}<text x="${x}" y="610" font-size="110" text-anchor="middle" fill="#1d1016" stroke="#5e4415" stroke-width="2" style="font-family:var(--title)">${ch}</text>`;
+    roof += `${glow(x, 560, 54, 60, 'warm', i % 3 ? '' : 'flick')}<text transform="translate(${x} 610) scale(-1 1)" font-size="110" text-anchor="middle" fill="#1d1016" stroke="#5e4415" stroke-width="2" style="font-family:var(--title)">${ch}</text>`;
   });
   roof += `<rect x="636" y="618" width="550" height="14" fill="${INK}"/>`;
   // снеговик-часовой
-  roof += `${glow(1310, 640, 170, 190, 'warm', 'lampglow')}<image href="assets/chars/snowman.png" x="1170" y="500" width="290" height="347"/>`;
+  roof += `${glow(1310, 640, 170, 190, 'warm', 'lampglow')}<image href="assets/chars/snowman.png" x="1132" y="497" width="330" height="353"/>`;
   // пропасть и соседняя крыша со шпилем
   roof += `<path d="M1430 840 L1430 1080 H1560 V780 Z" fill="#05030a"/>${glow(1495, 1060, 90, 60, 'warm')}`;
   roof += `<path d="M1560 760 H${X + BW} V1080 H1560 Z" fill="#1c1016"/>${snowcap(r, 1556, 760, 520, 14)}`;
@@ -227,7 +227,7 @@ export function roofs(state) {
     <path d="M1720 130 q-4 -40 26 -44 q-6 -16 10 -22 q12 10 6 22 q24 6 20 44 Z" fill="${INK}"/></g>`;
   if (vaneShard) roof += `${glow(1786, 110, 50, 50, 'star', 'twinkle')}<polygon points="${starPath(1786, 110, 16, 5)}" fill="#ffd86b" class="glint"/>`;
   // пожарная лестница вниз
-  roof += `<path d="M1960 760 V600 M2010 760 V600 M1960 620 h50 M1960 660 h50 M1960 700 h50 M1960 740 h50" stroke="${INK}" stroke-width="6"/><path d="M1940 600 q45 -40 90 0" stroke="${INK}" stroke-width="6" fill="none"/>`;
+  roof += `<path d="M1700 760 V600 M1750 760 V600 M1700 620 h50 M1700 660 h50 M1700 700 h50 M1700 740 h50" stroke="${INK}" stroke-width="6" transform="translate(95 0)"/><path d="M1680 600 q45 -40 90 0" stroke="${INK}" stroke-width="6" fill="none" transform="translate(95 0)"/>`;
   // кошачий тайник в трубе
   if (p.catStash) roof += `<rect x="1600" y="680" width="70" height="80" fill="#2a1410"/><rect x="1592" y="670" width="86" height="14" fill="${INK}"/><circle cx="1625" cy="664" r="5" fill="#e8cd85" class="twinkle"/><circle cx="1645" cy="664" r="5" fill="#e8cd85" class="twinkle"/>`;
   // случайные гости крыш

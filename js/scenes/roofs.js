@@ -20,7 +20,7 @@ export const roofsLocation = {
       { x: 320, y: 300, w: 270, h: 300, label: 'Башенные часы', scene: 'clock' },
       { x: 1180, y: 500, w: 270, h: 340, label: 'Снеговик-часовой', scene: 'snowman', uses: { 'Морковка': 'snowman_carrot', 'Полицейский значок': 'snowman_badge' } },
       { x: 1690, y: 60, w: 170, h: 180, label: 'Флюгер с осколком', scene: 'vane', when: '!player.vaneDone' },
-      { x: 1830, y: 580, w: 90, h: 180, label: 'Пожарная лестница на улицу', go: 'street', kind: 'exit' },
+      { x: 1770, y: 560, w: 110, h: 200, label: 'Пожарная лестница на улицу', go: 'street', kind: 'exit' },
       { x: 1580, y: 640, w: 110, h: 120, label: 'Кошачий тайник', scene: 'cat_stash', when: 'player.catStash' },
       { x: 990, y: 580, w: 170, h: 270, label: 'Трубочист', scene: 'sweep', when: "player.rnd.roofs == 'sweep' && !player.sweepDone" },
       { x: 196, y: 370, w: 90, h: 80, label: 'Ворона', scene: 'crow', when: "player.rnd.roofs == 'crow' && !player.crowDone" },

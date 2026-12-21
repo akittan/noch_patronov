@@ -18,7 +18,9 @@ export const actors = {
   afer: { name: 'Афер Гопо', moods: AFER_MOODS, pitch: 1.25, html: `<div class="sprite afer"><img src="${AFER_MOODS.calm}" alt="Афер Гопо"></div>` },
 };
 for (const [id, name, pitch] of [['porter', 'Портье', 0.7], ['pigeon', 'Голубь-информатор', 1.5], ['snowman', 'Снеговик-часовой', 0.8], ['tree', 'Ёлка', 1.1], ['santa', 'Дед Мороз', 0.6]]) {
-  actors[id] = { name, pitch, html: `<div class="sprite npc ${id}"><img src="${C}${id}.png" alt="${name}"></div>` };
+  // Ёлка без Звезды: Звезда треснула о флюгер, на макушке пусто
+  const file = id === 'tree' ? 'tree-bare' : id;
+  actors[id] = { name, pitch, html: `<div class="sprite npc ${id}"><img src="${C}${file}.png" alt="${name}"></div>` };
 }
 // Крыса в цилиндре — кукла театра теней на тростях, как в вертепе
 const RAT = `<div class="sprite puppet rat"><svg viewBox="0 0 300 460" width="300" height="460">
