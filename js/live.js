@@ -158,7 +158,7 @@ export function connectLive({ seat, state, cinema, explorer }) {
         (p.letters ||= []).push({ from: it.from, fromName: it.fromName, text: it.text, at: Date.now() });
         p.unread = (p.unread || 0) + 1;
         cinema.audio?.sfx('mail');
-        explorer.telegram('ПНЕВМОПОЧТА', `Письмо от ${from}. Труба внизу справа.`);
+        explorer.telegram(`ПИСЬМО ОТ: ${from}`.toUpperCase(), it.text || '', 9000);
         break;
       default:
         // способности соперников разбирает почта

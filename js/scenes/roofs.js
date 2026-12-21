@@ -14,16 +14,13 @@ export const roofsLocation = {
     set: 'roofs',
     enter: 'roofs_enter',
     snow: true,
-    random: { key: 'roofs', options: [['sweep', 4], ['crow', 3], ['none', 3]] },
+    random: { key: 'roofs', options: [['none', 1]] },
     spots: [
       { x: 20, y: 520, w: 250, h: 320, label: 'Лифт вниз', go: 'hotel', kind: 'exit' },
       { x: 320, y: 300, w: 270, h: 300, label: 'Башенные часы', scene: 'clock' },
       { x: 1180, y: 500, w: 270, h: 340, label: 'Снеговик-часовой', scene: 'snowman', uses: { 'Морковка': 'snowman_carrot', 'Полицейский значок': 'snowman_badge' } },
       { x: 1690, y: 60, w: 170, h: 180, label: 'Флюгер с осколком', scene: 'vane', when: '!player.vaneDone' },
       { x: 1770, y: 560, w: 110, h: 200, label: 'Пожарная лестница на улицу', go: 'street', kind: 'exit' },
-      { x: 1580, y: 640, w: 110, h: 120, label: 'Кошачий тайник', scene: 'cat_stash', when: 'player.catStash' },
-      { x: 990, y: 580, w: 170, h: 270, label: 'Трубочист', scene: 'sweep', when: "player.rnd.roofs == 'sweep' && !player.sweepDone" },
-      { x: 196, y: 370, w: 90, h: 80, label: 'Ворона', scene: 'crow', when: "player.rnd.roofs == 'crow' && !player.crowDone" },
     ],
   },
 };
@@ -52,35 +49,9 @@ export const roofsScenes = {
     { type: 'line', who: 'snowman', text: 'У флюгера Звезда зацепилась и треснула. Ёлка ойкнула и ушла вниз. А осколки разлетелись кто куда.' },
     { type: 'set', vars: { 'player.clues.snowman': true } },
     { type: 'goto', to: 'ask1' },
-    { label: 'jump', type: 'narr', text: 'Снеговик поворачивает фонарь к луне. Пока луч смотрит в другую сторону, можно перебраться по соседним крышам.' },
-    { type: 'trial', game: 'jumps', n: 4, lives: 1,
-      hint: 'Четыре прыжка через пропасти. Лёд скользкий, огонёк бежит всё быстрее.',
-      onResult: (c, r) => {
-        if (r.ok) return;
-        const p = c.state.player;
-        if ((p.items || []).includes('Благословение Афер')) { p.aferSaved = true; return; }
-        const loot = (p.items || []).filter(it => !PRECIOUS.includes(it));
-        p.lostItem = loot.length ? loot[Math.floor(Math.random() * loot.length)] : null;
-        if (p.lostItem) c.run({ type: 'take', item: p.lostItem });
-        c.emit('set', { 'player.lostItem': p.lostItem });
-      },
-      ok: 'made', fail: 'fell' },
-    { label: 'made', type: 'set', vars: { 'player.roofPass': 'sneak' } },
+    { label: 'jump', type: 'narr', text: 'Снеговик поворачивает фонарь к луне. Пока луч смотрит в другую сторону, ты перебегаешь по соседним крышам.' },
+    { type: 'set', vars: { 'player.roofPass': 'sneak' } },
     { type: 'narr', text: 'Ты по ту сторону. Снеговик так ничего и не заметил. Только фонарь у него в руке чуть-чуть дрогнул.' },
-    { type: 'end' },
-    { label: 'fell', type: 'goto', to: 'saved', when: 'player.aferSaved' },
-    { type: 'narr', text: 'Нога едет по льду, и ты летишь вниз, прямо в сугроб на Улице Вывесок.' },
-    { type: 'narr', when: 'player.lostItem', text: 'Из шкатулки выпадает «{player.lostItem}» и исчезает в снегу. Навсегда. Ну, до весны.' },
-    { type: 'location', to: 'street' },
-    { label: 'saved', type: 'set', vars: { 'player.aferSaved': false } },
-    { type: 'take', item: 'Благословение Афер' },
-    { type: 'set', vars: { 'player.blessing': 'used' } },
-    ...AFER_IN,
-    { type: 'line', who: 'afer', mood: 'shock', text: 'Поймала! За шиворот! Вот оно, твоё благословение. Было. Одно. Больше нету.' },
-    { type: 'line', who: 'afer', mood: 'smug', text: 'Перенесу тебя на ту сторону, так и быть. Не благодари. Хотя нет, благодари.' },
-    ...AFER_OUT,
-    { type: 'set', vars: { 'player.roofPass': 'afer' } },
-    { type: 'add', vars: { 'player.aferTrust': 1 } },
     { type: 'end' },
     { label: 'back', type: 'line', who: 'snowman', text: 'Правильно. Тут скользко. И я злой.' },
     { type: 'end' },

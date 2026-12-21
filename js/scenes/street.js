@@ -21,19 +21,15 @@ export const streetLocation = {
     set: 'signStreet',
     enter: 'street_enter',
     snow: true,
-    random: { key: 'street', options: [['organ', 4], ['cat', 3], ['none', 3]] },
+    random: { key: 'street', options: [['none', 1]] },
     spots: [
       { x: 50, y: 550, w: 210, h: 330, label: 'Обратно в отель', go: 'hotel', kind: 'exit' },
       { x: 250, y: 400, w: 370, h: 470, label: 'Кондитерская «Сахарный череп»', scene: 'candy' },
       { x: 650, y: 150, w: 420, h: 200, label: 'Перегоревшая вывеска', scene: 'sign', when: '!player.signSolved' },
       { x: 650, y: 150, w: 420, h: 200, label: 'Вывеска «ГУЛЯЮ»', scene: 'sign_done', when: 'player.signSolved' },
       { x: 690, y: 650, w: 270, h: 240, label: 'Тележка зеленщика', scene: 'cart' },
-      { x: 1100, y: 440, w: 450, h: 440, label: 'Ломбард душ', scene: 'pawn', uses: { 'Полицейский значок': 'pawn_badge', 'Буква «Ё»': 'pawn_yo' } },
-      { x: 1170, y: 890, w: 290, h: 90, label: 'Люк в подвал', scene: 'hatch', when: '!player.cellarOpen', uses: { 'Золотой ключ': 'hatch_open' } },
-      { x: 1170, y: 890, w: 290, h: 90, label: 'Спуститься в подвал', go: 'cellar', kind: 'exit', when: 'player.cellarOpen' },
+      { x: 1100, y: 440, w: 450, h: 440, label: 'Ломбард душ', scene: 'pawn', uses: { 'Полицейский значок': 'pawn_badge' } },
       { x: 1620, y: 290, w: 240, h: 470, label: 'Голубь-информатор', scene: 'pigeon', uses: { 'Леденец': 'pigeon_pay', 'Блёстки со Звезды': 'pigeon_glitter' } },
-      { x: 960, y: 600, w: 170, h: 280, label: 'Шарманщик', scene: 'organ', when: "player.rnd.street == 'organ' && !player.organDone" },
-      { x: 1030, y: 110, w: 110, h: 100, label: 'Чёрный кот', scene: 'cat', when: "player.rnd.street == 'cat' && !player.catGone" },
     ],
   },
 };
@@ -216,9 +212,9 @@ export const streetScenes = {
         const top = [...rivals].sort((a, b) => (b.shards || 0) - (a.shards || 0))[0];
         p.rumor1 = `${top.name} уже набрал(а) осколков: ${top.shards || 0}. Сейчас ${WHERE[top.location] || 'где-то в городе'}. Шустрый(ая).`;
       }
-      if (p.secrets?.goldkey) p.rumor2 = 'Про золотой ключ я знаю. Он у тебя. Я никому не скажу. Кроме тех, кто даст леденец.';
-      else if (w.takenBy?.goldkey) p.rumor2 = `Золотой ключ с ключницы утащил(а) ${w.takenBy.goldkey}. Ключ от подвала ломбарда, между прочим.`;
-      else p.rumor2 = 'На ключнице в отеле висит золотой ключ. От подвала ломбарда. Беги, пока не сняли.';
+      if (p.secrets?.carrot) p.rumor2 = 'Единственную морковку в городе взял(а) ты. Снеговик на крыше за неё душу продаст.';
+      else if (w.takenBy?.carrot) p.rumor2 = `Единственную морковку с тележки утащил(а) ${w.takenBy.carrot}. Снеговик на крыше теперь любит его больше всех.`;
+      else p.rumor2 = 'На тележке зеленщика лежит единственная морковка в городе. Снеговик на крыше за неё пропустит куда угодно. Беги, пока не взяли.';
       // улика про крота: кто чаще всех «шепчется» с ангелом (у крота след от конверта)
       const talker = [...rivals].sort((a, b) => (b.aferTalks || 0) - (a.aferTalks || 0))[0];
       p.rumor3 = w.moleOpen && talker && (talker.aferTalks || 0) > 0

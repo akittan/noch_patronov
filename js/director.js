@@ -116,7 +116,6 @@ function renderCards() {
     const shards = pub.shards ?? st.shards ?? 0;
     const tags = [
       !pl.claimedBy && 'код не открыт',
-      pub.abilityUsed && 'способность потрачена',
       st.garland && 'гирлянда на шее',
       st.banned?.until > now && `под ордером: ${locTitle(st.banned.location)}`,
       pub.exposed && 'разоблачён в «Вестнике»',
@@ -377,7 +376,6 @@ async function openDossier(code) {
     ['роль', roleTitle(pl.roleId, pl.kind)], ['где', locTitle(st.location)], ['зачем ему Звезда', { star: 'чтобы город загадывал желания', fame: 'ради славы', chat: 'отдаст желание чату' }[st.motive] || '—'],
     ['доверие Афер', st.aferTrust ?? 0], ['сделка с Афер', st.blessing || '—'], ['осколки', st.shards || 0], ['свет / уголь', `${st.light || 0} / ${st.dark || 0}`],
     ['реквизит', (st.items || []).join(', ') || '—'], ['секреты мира', Object.keys(st.secrets || {}).map(k => SECRETS[k] || k).join(', ') || '—'],
-    ['писем отправил', st.lettersSent || 0], ['способность', st.abilityUsed ? 'потрачена' : 'в запасе'], ['разоблачение', st.exposed || '—'],
   ];
   sheet(`<h2>Досье: ${esc(pl.name)}</h2>
     <div class="row"><a class="plate ghost" target="_blank" href="index.html?watch=${encodeURIComponent(room + '/' + code)}${location.search.includes('emu') ? '&emu' : ''}">Смотреть его вступление</a></div>

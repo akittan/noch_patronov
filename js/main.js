@@ -80,8 +80,8 @@ async function run(state, seat) {
   const claim = seat ? item => seat.claimSecret(item) : async () => ({ ok: true });
   const cinema = new Cinema(document.querySelector('#game'), { state, onEvent, audio, actors, sets, claim });
 
-  let mail = null;
-  if (seat) mail = (await import('./mail.js')).createMail(seat, state);
+  // «Короткая ночь»: письма соперникам и способности ролей убраны (js/mail.js не подключается)
+  const mail = null;
   const boxes = seat ? (await import('./boxes.js')).createBoxes(seat, state) : null;
   const explorer = new Explorer(cinema, {
     locations: LOCATIONS, scenes: SCENES, mail, boxes,
@@ -89,18 +89,9 @@ async function run(state, seat) {
   });
   cinema.onTelegram = (h, t) => explorer.telegram(h, t);
   if (seat) cinema.readMole = () => seat.readMole();
-  // правда из подвала: разослать всем соперникам по пневмопочте
-  cinema.onTruth = async () => {
-    if (!seat) return;
-    const text = 'Звезду никто не крал. Ёлка сама заложила крысе букву «Ё», взяла шубу и ушла гулять по крышам. Звезда треснула о флюгер. Проверь гроссбух в подвале ломбарда.';
-    await Promise.all(Object.keys(state.world.rivals || {}).map(code => seat.send(code, { kind: 'letter', text }).catch(() => null)));
-    cinema.emit('truth_told', { to: Object.keys(state.world.rivals || {}).length });
-  };
-  // экстренный выпуск «Ночного вестника» от журналиста: письмо всем соперникам
+  // экстренный выпуск «Ночного вестника» от журналиста: заголовок уходит на экран эфира
   cinema.onHeadline = async headline => {
     if (!seat) return;
-    const text = `ЭКСТРЕННЫЙ ВЫПУСК «Ночного вестника»: ${headline} Репортаж: ${state.player.name}.`;
-    await Promise.all(Object.keys(state.world.rivals || {}).map(code => seat.send(code, { kind: 'letter', text }).catch(() => null)));
     cinema.emit('headline', { text: headline });
   };
   explorer.onTrain = () => explorer.play('train_arrival');

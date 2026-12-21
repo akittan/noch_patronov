@@ -2,11 +2,12 @@
 import { hotelLocation, hotelScenes } from './scenes/hotel.js';
 import { streetLocation, streetScenes } from './scenes/street.js';
 import { roofsLocation, roofsScenes } from './scenes/roofs.js';
-import { cellarLocation, cellarScenes } from './scenes/cellar.js';
+import { cellarScenes } from './scenes/cellar.js';
 import { depotLocation, depotScenes } from './scenes/depot.js';
 import { questScenes, applyQuestUses, QUEST_SCENE_NAMES } from './quests.js';
 
-export const LOCATIONS = { ...hotelLocation, ...streetLocation, ...roofsLocation, ...cellarLocation, ...depotLocation };
+// «Короткая ночь» (21.12): подвал ломбарда убран из карты, его сцены остались в коде, но туда не попасть
+export const LOCATIONS = { ...hotelLocation, ...streetLocation, ...roofsLocation, ...depotLocation };
 export const SCENES = { ...hotelScenes, ...streetScenes, ...roofsScenes, ...cellarScenes, ...depotScenes, ...questScenes };
 // предметы личных дел, которые принимают портье, Ёлка, крыса и голубь
 applyQuestUses(LOCATIONS);
@@ -26,7 +27,7 @@ export const SCENE_NAMES = {
 };
 
 // секреты мира (id документа в claims → как называть)
-export const SECRETS = { goldkey: 'Золотой ключ', yo: 'Буква «Ё»', carrot: 'Морковка' };
+export const SECRETS = { carrot: 'Морковка' };
 
 export const TRIAL_NAMES = { sign: 'вывеска', scale: 'весы ломбарда', jumps: 'прыжки по крышам', clock: 'башенные часы', lockbox: 'шкатулка крысы' };
 
