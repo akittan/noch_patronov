@@ -128,8 +128,8 @@ goBtn.addEventListener('click', goFullscreen, true);
 roleSel.innerHTML = ROLE_ORDER.map(k => `<option value="${k}">${ROLES[k].title}</option>`).join('');
 const urlCode = params.get('t') || params.get('code');
 if (urlCode) codeIn.value = urlCode;
-// репетиция без сервера: по ?preview или вне боевого адреса (превью-страница)
-preview.hidden = !(params.has('preview') || (!/github\.io$/.test(location.hostname) && !params.has('emu') && !urlCode));
+// без кода: имя и роль прямо на афише, игра идёт без сервера; по личной ссылке ?t=КОД форма не нужна
+preview.hidden = !!urlCode && !params.has('preview');
 if (params.get('name')) bill.querySelector('#name').value = params.get('name');
 if (params.get('role') && ROLES[params.get('role')]) roleSel.value = params.get('role');
 
