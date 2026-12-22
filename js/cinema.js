@@ -468,6 +468,8 @@ export class Cinema {
 
   // Выбор — расклад карт Таро. Чат выбирает карту.
   choice(b) {
+    // таймер выбора не длиннее 20 с: вся игра укладывается в 10–15 минут
+    b = b.timer ? { ...b, timer: Math.min(b.timer, 20000) } : b;
     this.skipping = false;
     this.choosing = true;
     this.el.line.classList.add('dim');

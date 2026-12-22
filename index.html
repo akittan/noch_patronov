@@ -21,10 +21,12 @@
       <div class="rule"></div>
       <div class="cast"><b>Въ главной роли</b><span class="you">вы</span></div>
       <div class="form">
-        <label for="code">Код места из письма ведущей (если есть)</label>
-        <input id="code" placeholder="например, ЗВЕЗДА-7К" autocomplete="off" spellcheck="false">
+        <div class="code-only" hidden>
+          <label for="code">Код места</label>
+          <input id="code" placeholder="например, ЗВЕЗДА-7К" autocomplete="off" spellcheck="false">
+        </div>
         <div class="preview-only">
-          <label for="name">Или без кода: ваше имя</label>
+          <label for="name">Ваш ник</label>
           <input id="name" placeholder="ник стримера" autocomplete="off">
           <label for="role">Роль</label>
           <select id="role"></select>

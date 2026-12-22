@@ -17,7 +17,6 @@ export const roofsLocation = {
     random: { key: 'roofs', options: [['none', 1]] },
     spots: [
       { x: 20, y: 520, w: 250, h: 320, label: 'Лифт вниз', go: 'hotel', kind: 'exit' },
-      { x: 320, y: 300, w: 270, h: 300, label: 'Башенные часы', scene: 'clock' },
       { x: 1180, y: 500, w: 270, h: 340, label: 'Снеговик-часовой', scene: 'snowman', uses: { 'Морковка': 'snowman_carrot', 'Полицейский значок': 'snowman_badge' } },
       { x: 1690, y: 60, w: 170, h: 180, label: 'Флюгер с осколком', scene: 'vane', when: '!player.vaneDone' },
       { x: 1770, y: 560, w: 110, h: 200, label: 'Пожарная лестница на улицу', go: 'street', kind: 'exit' },
@@ -51,7 +50,6 @@ export const roofsScenes = {
     { type: 'goto', to: 'ask1' },
     { label: 'jump', type: 'narr', text: 'Снеговик поворачивает фонарь к луне. Пока луч смотрит в другую сторону, ты перебегаешь по соседним крышам.' },
     { type: 'set', vars: { 'player.roofPass': 'sneak' } },
-    { type: 'narr', text: 'Ты по ту сторону. Снеговик так ничего и не заметил. Только фонарь у него в руке чуть-чуть дрогнул.' },
     { type: 'end' },
     { label: 'back', type: 'line', who: 'snowman', text: 'Правильно. Тут скользко. И я злой.' },
     { type: 'end' },

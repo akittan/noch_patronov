@@ -35,6 +35,7 @@
         <button data-phase="finale" title="Развязка и концовки">Финал</button>
         <button data-phase="closed" title="Занавес, игра закрыта">Занавес</button>
       </div>
+      <button class="plate small" id="openEntry" title="Гости заходят сами по общей ссылке, без кодов">Открыть вход</button>
       <div class="clock" id="clock"></div>
       <button class="plate ghost small" id="onair" title="Ссылки для OBS: экран без секретов">Экран эфира</button>
       <button class="plate ghost small" id="logout">Выйти</button>
@@ -44,12 +45,13 @@
       <section class="troupe">
         <h2>Труппа <span id="troupeCount"></span></h2>
         <div id="cards" class="cards"></div>
-        <details class="invite" open>
-          <summary>Пригласить гостя</summary>
+        <p class="hint" id="entryHint"></p>
+        <details class="invite">
+          <summary>Личная ссылка (для Деда Мороза)</summary>
           <div class="row">
             <input id="gName" placeholder="ник стримера">
             <select id="gRole"></select>
-            <button class="plate" id="gAdd">Выдать код</button>
+            <button class="plate" id="gAdd">Выдать ссылку</button>
           </div>
           <p class="hint" id="gOut"></p>
         </details>

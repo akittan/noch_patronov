@@ -45,7 +45,28 @@ export const roomRef = room => doc(db, 'rooms', room);
 export const col = (room, ...path) => collection(db, 'rooms', room, ...path);
 export const rdoc = (room, ...path) => doc(db, 'rooms', room, ...path);
 
-// Место игрока в комнате: вход по коду, сохранения, журнал, почта, секреты.
+// Комната, которая сейчас принимает гостей по общей ссылке: config/live { room } (ставит ведущая в пульте).
+// ?room=ID в адресе важнее. Возвращает { room, data, mine } или null, если вход закрыт.
+export async function openRoom(roomParam) {
+  const user = await signInPlayer();
+  let room = roomParam;
+  if (!room) {
+    const cfg = await getDoc(doc(db, 'config', 'live')).catch(e => { throw friendly(e); });
+    room = cfg.exists() ? cfg.data().room : null;
+  }
+  if (!room) return null;
+  const r = await getDoc(roomRef(room)).catch(e => { throw friendly(e); });
+  if (!r.exists() || !r.data().open) return null;
+  const me = await getDoc(rdoc(room, 'players', user.uid)).catch(() => null);
+  return { room, data: r.data(), mine: me?.exists() ? me.data() : null };
+}
+
+// кто какую роль уже взял: витрины игроков открытой комнаты
+export function watchTaken(room, cb) {
+  return onSnapshot(col(room, 'public'), snap => cb(snap.docs.map(d => ({ code: d.id, ...d.data() }))), () => {});
+}
+
+// Место игрока в комнате: вход по коду или по общей ссылке, сохранения, журнал, почта, секреты.
 export class Seat {
   constructor(code) {
     this.code = normCode(code);
@@ -74,6 +95,29 @@ export class Seat {
     }
     this.data = data;
     this.kind = data.kind || 'player';
+    return data;
+  }
+
+  // вход без кода: место = анонимный id устройства. Повторный вход с того же браузера продолжает игру.
+  async join(room, { name, roleId }) {
+    const user = await signInPlayer();
+    this.uid = user.uid;
+    this.code = user.uid;
+    this.room = room;
+    this.ref = rdoc(room, 'players', user.uid);
+    const snap = await getDoc(this.ref).catch(e => { throw friendly(e); });
+    let data;
+    if (snap.exists()) data = snap.data();
+    else {
+      const fresh = { name: String(name).trim().slice(0, 24), roleId, kind: 'player', claimedBy: user.uid, state: null, location: null, self: true };
+      await setDoc(this.ref, { ...fresh, claimedAt: serverTimestamp(), createdAt: serverTimestamp() }).catch(e => {
+        if (e?.code === 'permission-denied') throw new Error('Вход по ссылке закрыт. Ведущая откроет его перед началом.');
+        throw friendly(e);
+      });
+      data = fresh;
+    }
+    this.data = data;
+    this.kind = 'player';
     return data;
   }
 

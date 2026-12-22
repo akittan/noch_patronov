@@ -92,7 +92,25 @@ function watchRoom(id) {
 // ── фаза ──
 function renderPhase() {
   document.querySelectorAll('#phases button').forEach(b => b.classList.toggle('on', b.dataset.phase === (S.room.phase || 'lobby')));
+  const open = !!S.room.open;
+  $('#openEntry').textContent = open ? 'Вход открыт' : 'Открыть вход';
+  $('#openEntry').classList.toggle('ghost', !open);
+  $('#entryHint').innerHTML = open
+    ? `Гости заходят сами по ссылке <a href="${gameLink}" target="_blank">${esc(gameLink)}</a>: ник, роль и «Войти в зал». Без кодов и паролей. Карточка гостя появляется здесь сразу.`
+    : 'Вход по ссылке закрыт. Нажми «Открыть вход» наверху, и гости смогут зайти сами по общей ссылке.';
 }
+const gameLink = `${location.origin}${location.pathname.replace(/director\.html$/, '')}`;
+$('#openEntry').onclick = async () => {
+  if (!room) return toast('Сначала создай комнату.');
+  if (S.room.open) {
+    await updateDoc(roomRef(room), { open: false });
+    return toast('Вход по ссылке закрыт. Кто уже вошёл, играет дальше.');
+  }
+  await updateDoc(roomRef(room), { open: true });
+  await setDoc(doc(db, 'config', 'live'), { room, at: serverTimestamp() });
+  navigator.clipboard?.writeText(gameLink).catch(() => {});
+  toast('Вход открыт. Ссылка для гостей скопирована.');
+};
 $('#phases').onclick = async e => {
   const b = e.target.closest('button');
   if (!b || !room) return;
@@ -115,7 +133,7 @@ function renderCards() {
     const online = pub.seen?.toMillis && now - pub.seen.toMillis() < ONLINE_MS;
     const shards = pub.shards ?? st.shards ?? 0;
     const tags = [
-      !pl.claimedBy && 'код не открыт',
+      !pl.claimedBy && 'ссылку ещё не открыли',
       st.garland && 'гирлянда на шее',
       st.banned?.until > now && `под ордером: ${locTitle(st.banned.location)}`,
       pub.exposed && 'разоблачён в «Вестнике»',
@@ -123,7 +141,7 @@ function renderCards() {
       questTag(pl, pub),
     ].filter(Boolean);
     return `<article class="card${online ? ' online' : ''}${pl.kind === 'santa' ? ' santa' : ''}" data-code="${code}">
-      <div class="head"><i class="flame" title="${online ? 'в сети' : 'не в сети'}"></i><b>${esc(pl.name)}</b><span>${esc(roleTitle(pl.roleId, pl.kind))}</span><code>${code}</code></div>
+      <div class="head"><i class="flame" title="${online ? 'в сети' : 'не в сети'}"></i><b>${esc(pl.name)}</b><span>${esc(roleTitle(pl.roleId, pl.kind))}</span><code>${pl.self ? 'по ссылке' : code}</code></div>
       ${pl.kind === 'santa' ? `<div class="where">${S.room.phase === 'vip' || S.room.phase === 'finale' ? 'в Депо' : 'ждёт поезда'}</div>` : `
       <div class="where">${esc(locTitle(pub.location || pl.location))}</div>
       <div class="stats"><span class="cand">${'<i class="lit"></i>'.repeat(Math.min(shards, CANDLES))}${'<i></i>'.repeat(Math.max(0, CANDLES - shards))}</span>
@@ -134,9 +152,9 @@ function renderCards() {
       <div class="acts">
         <button data-a="dossier">Досье</button>
         ${pl.kind === 'santa' ? '' : `<button data-a="whisper">Шёпот Афер</button><button data-a="gift">Подарок</button><button data-a="curse">Гирлянда</button><button data-a="move">Перенести</button>`}
-        <button data-a="link">Ссылка</button><button data-a="reset">Сбросить</button><button data-a="del" class="danger">Удалить</button>
+        ${pl.self ? '' : '<button data-a="link">Ссылка</button><button data-a="reset">Сбросить</button>'}<button data-a="del" class="danger">Удалить</button>
       </div></article>`;
-  }).join('') || '<p class="hint">Гостей пока нет. Добавь их внизу: каждому выдаётся свой код и ссылка.</p>';
+  }).join('') || '<p class="hint">Гостей пока нет. Открой вход, и они появятся здесь, как только зайдут по ссылке.</p>';
 }
 
 $('#cards').onclick = e => {

@@ -24,12 +24,11 @@ export const hotelLocation = {
 export const hotelScenes = {
   hotel_enter: { id: 'hotel_enter', beats: [
     ...AFER_IN,
-    { type: 'line', who: 'afer', mood: 'calm', text: 'Лобби «Полночи». Тут всё как всегда: люстра, ёлка и портье, который помнит ещё первую ёлку.' },
     { type: 'line', who: 'afer', mood: 'think', text: 'Осмотрись. Нажимай на всё, что блестит. Если застрянешь, зови меня, я вон там, наверху.' },
     ...AFER_OUT,
   ] },
 
-  // Допрос портье: три вопроса, чат выбирает. Хватит двух удачных, чтобы он разговорился.
+  // Допрос портье: два вопроса, чат выбирает. Хватит двух удачных, чтобы он разговорился.
   porter: { id: 'porter', beats: [
     { type: 'goto', to: 'again', when: 'player.porterDone' },
     { type: 'line', who: 'porter', text: 'Добро пожаловать в «Полночь». Номеров нет, Звезды нет, совести у постояльцев тоже нет. Чем могу помочь?' },
@@ -51,16 +50,10 @@ export const hotelScenes = {
       { id: 'guests', text: '«Кто ещё был в лобби?»', add: { 'player.porterScore': 1 }, set: { 'player.knowsGuests': true } },
       { id: 'candy', text: 'Подкупить леденцом', add: { 'player.porterScore': 0 }, goto: 'candy' },
     ] },
-    { type: 'line', who: 'porter', text: 'Кто же ещё. Крыса в цилиндре. Местная знаменитость, держит ломбард на Улице Вывесок. Но знаете, что странно…' },
+    { type: 'line', who: 'porter', text: 'Кто же ещё. Крыса в цилиндре. Местная знаменитость, держит ломбард на Улице Вывесок.' },
     { type: 'goto', to: 'r3' },
     { label: 'candy', type: 'line', who: 'porter', text: 'Мне нечем жевать, гость. Но спасибо, положу к остальным. У меня их сто двенадцать.' },
-    { label: 'r3', type: 'line', who: 'porter', text: 'Она что-то сказала, проходя мимо. Нет-нет. Мне показалось. Ничего она не сказала.' },
-    { type: 'choice', id: 'porter_3', prompt: 'Дожимаем?', timer: 30000, options: [
-      { id: 'she', text: '«Она? Кто — „она“?»', add: { 'player.porterScore': 1 }, set: { 'player.heardTree': true } },
-      { id: 'wait', text: 'Промолчать и смотреть ему в глазницы', add: { 'player.porterScore': 1 } },
-      { id: 'threat', text: '«Скажешь сейчас, или я расскажу управляющему про леденцы»', add: { 'player.porterScore': -1 } },
-    ] },
-    { type: 'goto', to: 'fail', when: 'player.porterScore < 2' },
+    { label: 'r3', type: 'goto', to: 'fail', when: 'player.porterScore < 2' },
     { type: 'line', who: 'porter', text: 'Ладно. Ёлка. Мне показалось, что ёлка вздохнула и сказала: «Наконец-то». А потом свет мигнул снова.', when: 'player.heardTree' },
     { type: 'line', who: 'porter', text: 'Ладно, скажу. Перед тем как погас свет, ёлка… вздохнула. Я слышал. Сто двенадцать лет тут, и ни разу ёлки не вздыхали.', when: '!player.heardTree' },
     { type: 'line', who: 'porter', text: 'А вот это крыса уронила. Держите, мне чужого не надо, у меня и своих костей хватает.' },
@@ -115,8 +108,6 @@ export const hotelScenes = {
     { type: 'give', item: 'Блёстки со Звезды' },
     { type: 'set', vars: { 'player.treeSeen': true } },
     ...AFER_IN,
-    { type: 'line', who: 'afer', mood: 'think', text: 'Странно. Если бы Звезду сорвали, блёстки бы рассыпались. А они идут ровной дорожкой. Как будто она… шла сама.' },
-    { type: 'line', who: 'afer', mood: 'calm', text: 'Ладно, это я так. Ангельская паранойя.' },
     ...AFER_OUT,
     { type: 'end' },
     { label: 'seen', type: 'narr', when: '!player.knowsTruth', text: 'Ёлка молчит. Но кажется, одна ветка чуть-чуть дрогнула, когда ты отвернулся. И на нижней лапе висит клочок рыбьего меха.' },
@@ -178,7 +169,6 @@ function aferHint({ player: p }) {
   if (!p.pawnDone) return 'Крыса в ломбарде прячет осколок под колпаком. Торгуйся. Весы не врут, крыса врёт.';
   if ((p.shards || 0) >= 2 && !p.roofPass) return 'Лифт тебя уже пустит. На крыше снеговик-часовой. Он любит морковку. Очень.';
   if (p.roofPass && !p.vaneDone) return 'Флюгер на соседней крыше. Ты уже прошёл часового, осталось забрать осколок.';
-  if (!p.clockDone) return 'Башенные часы на крыше стоят. Почини их, за циферблатом что-то лежит.';
   if (p.knowsTruth) return 'Ты знаешь правду. Теперь главное, что ты скажешь Деду Морозу. И сколько осколков ему отдашь.';
   return 'Город почти обыскан. Загляни в личное дело: может, там ещё есть шаг. А потом жди поезда.';
 }

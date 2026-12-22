@@ -32,7 +32,6 @@ export const intro = {
     { type: 'actor', id: 'afer', mood: 'calm', ms: 10 },
     { type: 'line', who: 'afer', mood: 'wave', voice: 'intro_06', text: 'Ой. Ты меня видишь? Отлично, значит, ты тоже не спишь.' },
     { type: 'line', who: 'afer', mood: 'calm', voice: 'intro_07', text: 'Я Афер Гопо, ангел-хранитель этой ночи. Работа простая: смотреть, чтобы Звезда горела до утра.' },
-    { type: 'line', who: 'afer', voice: 'intro_08', mood: 'smug', text: 'Сто лет подряд я справлялась идеально. Ну, почти идеально. Ну, никто не жаловался.' },
 
     // полночь
     { type: 'cam', to: { x: 2220, y: -180, zoom: 1.25 }, ms: 2600 },
@@ -57,7 +56,6 @@ export const intro = {
     { type: 'line', who: 'afer', text: '{player.roleIntro}' },
     // личный пролог-воспоминание роли (quests.js)
     ...prologueBeats(),
-    { type: 'line', who: 'afer', mood: 'smug', text: '{player.roleWhere} Совпадение? У ангелов не бывает совпадений.' },
     { type: 'line', who: 'afer', mood: 'calm', voice: 'intro_14', text: 'Сегодня Звезду ищешь не только ты. По городу уже бегают другие. Кто найдёт осколки первым, тот и забирает.' },
 
     // Диалог 1: мотив (влияет на доверие Афер и на ивент)
