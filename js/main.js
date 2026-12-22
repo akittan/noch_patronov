@@ -70,13 +70,27 @@ export function makeState(name, roleId, saved) {
   };
 }
 
+// ── сохранение в этом браузере (репетиция без сервера) ──
+const LOCAL_KEY = 'zvezda-save-v1';
+export const localSave = {
+  read() { try { const d = JSON.parse(localStorage.getItem(LOCAL_KEY)); return d?.state?.player ? d : null; } catch { return null; } },
+  write(state) { try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ state, at: Date.now() })); } catch {} },
+  clear() { try { localStorage.removeItem(LOCAL_KEY); } catch {} },
+};
+
 // ── игра ──
 async function run(state, seat) {
   document.querySelector('.start')?.remove();
   document.body.classList.add('in-game');
   watchFps();
+  // без сервера прогресс живёт в браузере: обновление страницы продолжает игру с того же места
+  const keepLocal = !seat && !params.get('watch');
+  if (keepLocal) addEventListener('pagehide', () => localSave.write(state));
+  // с сервером: перед закрытием вкладки дописываем отложенное сохранение
+  if (seat) addEventListener('pagehide', () => seat.flush());
   const onEvent = ev => {
     logLocal(ev);
+    if (keepLocal && ev.type !== 'line') localSave.write(state);
     if (!seat || ev.type === 'line') return;
     seat.log(ev);
     if (['choice', 'set', 'scene_end', 'give', 'take', 'shard', 'claim', 'use_item'].includes(ev.type)) seat.save(state, state.player.location);
@@ -106,6 +120,7 @@ async function run(state, seat) {
   if (!state.player.done?.intro) {
     await cinema.play(intro);
     state.player.done = { ...(state.player.done || {}), intro: true };
+    if (keepLocal) localSave.write(state);
     if (seat) { seat.save(state, 'hotel'); await seat.flush(); }
   }
   await explorer.go(LOCATIONS[state.player.location] ? state.player.location : 'hotel');
@@ -142,8 +157,9 @@ async function checkLive() {
   } catch (e) { console.warn(e); live = null; }
   goBtn.disabled = false;
   if (!live) {
-    msg.textContent = 'Вход в зал ещё не открыт. Пока можно сыграть репетицию: она нигде не сохраняется.';
+    msg.textContent = 'Вход в зал ещё не открыт. Пока можно сыграть репетицию: прогресс сохранится в этом браузере.';
     setTicket('Репетиция');
+    offerLocal();
     return;
   }
   if (live.mine) {
@@ -195,6 +211,21 @@ if (params.get('role') && ROLES[params.get('role')]) roleSel.value = params.get(
 let seat = null, seatData = null, phase = 'lobby';
 const OPEN = ['play', 'vip', 'finale'];
 if (ONLINE && !params.get('watch')) checkLive();
+const againBtn = bill.querySelector('#again');
+againBtn.onclick = () => { localSave.clear(); location.reload(); };
+// сохранённая репетиция: показать «продолжить» и «начать заново»
+function offerLocal() {
+  const saved = localSave.read();
+  if (!saved || urlCode || params.get('watch')) return false;
+  const p = saved.state.player;
+  preview.hidden = true;
+  you.textContent = `${p.name}, ${ROLES[p.roleId]?.title || ''}`;
+  msg.textContent = `Репетиция сохранена: осколков ${p.shards || 0} из 5. Продолжим с того же места?`;
+  setTicket('Продолжить');
+  againBtn.hidden = false;
+  return true;
+}
+if (!ONLINE) offerLocal();
 
 function updateTicket() {
   if (!seat) return;
@@ -243,6 +274,8 @@ async function start() {
 goBtn.onclick = () => {
   if (codeIn.value.trim()) return enterCode();
   if (ONLINE && live) return joinLive();
+  const saved = !urlCode && localSave.read();
+  if (saved && !againBtn.hidden) { audio.unlock(); return run(saved.state, null); }
   if (!preview.hidden) {
     audio.unlock();
     return run(makeState(bill.querySelector('#name').value.trim() || 'путник', roleSel.value), null);

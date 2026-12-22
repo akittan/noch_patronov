@@ -103,20 +103,27 @@ export class Explorer {
     return { x: ((e.clientX - r.left) / r.width) * 1920, y: ((e.clientY - r.top) / r.height) * 1080 };
   }
 
+  // Движение мыши трогает только курсор с предметом и фонарик. Параллакс сцены убран:
+  // в Chrome он заставлял перерисовывать всю декорацию на каждое движение, и картинка дёргалась.
   onMove(e) {
-    const p = this.stagePoint(e);
-    this.el.cursor.style.left = p.x - 35 + 'px';
-    this.el.cursor.style.top = p.y - 35 + 'px';
-    this.stage.style.setProperty('--mx', p.x + 'px');
-    this.stage.style.setProperty('--my', p.y + 'px');
-    if (this.busy || this.cinema.playing || this.raf) return;
+    if (this.raf) { this.lastMove = e; return; }
+    this.lastMove = e;
     this.raf = requestAnimationFrame(() => {
       this.raf = null;
-      // лёгкий параллакс: картонки двигаются на разной глубине
-      const nx = p.x / 1920 - 0.5, ny = p.y / 1080 - 0.5;
-      this.cinema.setCam({ x: nx * 40, y: ny * 16, zoom: 1 });
-      this.el.hot.style.transform = `translate(${-nx * 40}px, ${-ny * 16}px)`;
+      const p = this.stagePoint(this.lastMove);
+      if (this.held) this.el.cursor.style.transform = `translate(${p.x - 35}px, ${p.y - 35}px)`;
+      this.el.torch.style.setProperty('--mx', p.x + 'px');
+      this.el.torch.style.setProperty('--my', p.y + 'px');
     });
+  }
+
+  // после кат-сцены камера возвращается на место, чтобы точки совпадали с декорацией
+  resetCam() {
+    const c = this.cinema.camState || {};
+    if (!c.x && !c.y && (c.zoom ?? 1) === 1 && !c.rot) return;
+    this.cinema.el.cam.style.transition = 'transform .5s ease-out';
+    this.cinema.el.cam.querySelectorAll('[data-depth]').forEach(l => (l.style.transition = 'transform .5s ease-out'));
+    this.cinema.setCam({ x: 0, y: 0, zoom: 1 });
   }
 
   async go(id) {
@@ -151,8 +158,7 @@ export class Explorer {
   refreshSet() {
     if (!this.here || this.busy || this.cinema.playing) return;
     const loc = this.locations[this.here];
-    this.cinema.showSet({ name: loc.set, cam: this.cinema.camState });
-    this.cinema.el.cam.querySelectorAll('[data-depth]').forEach(l => (l.style.transition = 'transform .6s ease-out'));
+    this.cinema.showSet({ name: loc.set, cam: { x: 0, y: 0, zoom: 1 } });
     this.render();
   }
 
@@ -212,6 +218,7 @@ export class Explorer {
 
   hold(item) {
     this.held = item;
+    if (this.lastMove) { const p = this.stagePoint(this.lastMove); this.el.cursor.style.transform = `translate(${p.x - 35}px, ${p.y - 35}px)`; }
     this.stage.classList.add('ex-holding');
     this.el.cursor.innerHTML = itemIcon(item);
     this.cinema.audio?.sfx('pick');
@@ -262,6 +269,7 @@ export class Explorer {
     if (this.state.player.ended) return; // занавес опущен навсегда
     this.el.hot.classList.remove('off');
     this.el.hud.classList.remove('off');
+    if (!next?.location) this.resetCam();
     if (scene.refresh && !next?.location) this.refreshSet(); else this.render();
     if (next?.location) await this.go(next.location);
   }

@@ -234,7 +234,7 @@ button { font: inherit; color: inherit; }
 .prop .tip b { display: block; font: 400 24px var(--title); color: var(--velvet); margin-bottom: 4px; }
 .prop .tip i { font: 20px/1.3 var(--text); font-style: normal; }
 .prop:hover .tip { opacity: 1; }
-.ex-cursor { position: absolute; width: 70px; height: 70px; z-index: 20; pointer-events: none; color: var(--gold-hi); filter: drop-shadow(0 0 10px #ffd98a); display: none; }
+.ex-cursor { position: absolute; left: 0; top: 0; will-change: transform; width: 70px; height: 70px; z-index: 20; pointer-events: none; color: var(--gold-hi); filter: drop-shadow(0 0 10px #ffd98a); display: none; }
 .ex-holding .ex-cursor { display: block; }
 /* Афер — медальон под ламбрекеном */
 .ex-afer { position: absolute; right: 110px; top: 70px; width: 120px; height: 150px; border: 0; padding: 0; cursor: pointer; background: none; transform-origin: 50% -60px; animation: swing 5s ease-in-out infinite; }
@@ -301,6 +301,8 @@ button { font: inherit; color: inherit; }
 .bill input, .bill select { width: 100%; font: 24px var(--hand); text-align: center; padding: 6px 8px; border: 0; border-bottom: 2px dotted #1d120c; background: transparent; color: #1d120c; }
 .bill input:focus, .bill select:focus { outline: none; border-bottom-color: var(--blood); }
 .bill .msg { font: italic 20px/1.4 var(--text); margin: 14px 0 6px; min-height: 28px; }
+.bill .again { display: block; margin: 10px auto 0; background: none; border: 0; border-bottom: 1px dashed currentColor; padding: 0 2px; font: italic 17px var(--text); color: #6e521c; cursor: pointer; }
+.bill .again:hover { color: #a3141f; }
 .ticket { position: relative; margin: 22px auto 6px; display: inline-block; padding: 18px 54px 16px; border: 0; cursor: pointer; transform: rotate(-2deg); color: #f4e8cc;
   background: var(--blood); font: 400 30px var(--title); letter-spacing: 2px; box-shadow: 0 10px 0 -4px #00000044;
   -webkit-mask: radial-gradient(circle 9px at 0 50%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 50%, #0000 98%, #000) right / 51% 100% no-repeat;
