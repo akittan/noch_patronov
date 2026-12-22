@@ -222,10 +222,12 @@ export function roofs(state) {
   // пропасть и соседняя крыша со шпилем
   roof += `<path d="M1430 840 L1430 1080 H1560 V780 Z" fill="#05030a"/>${glow(1495, 1060, 90, 60, 'warm')}`;
   roof += `<path d="M1560 760 H${X + BW} V1080 H1560 Z" fill="#1c1016"/>${snowcap(r, 1556, 760, 520, 14)}`;
-  roof += `<path d="M1700 760 V420 h120 V760 Z" fill="#1a0d12"/><path d="M1690 420 L1760 200 L1830 420 Z" fill="#140a10"/>${arch(1735, 520, 50, 120, 'url(#win-warm)')}`;
-  roof += `<path d="M1760 200 V110" stroke="${INK}" stroke-width="5"/><g class="sway2" style="transform-origin:1760px 130px"><path d="M1710 130 h100 M1810 130 l-18 -10 M1810 130 l-18 10" stroke="${INK}" stroke-width="5"/>
+  // шпиль сдвинут влево и ниже, чтобы флюгер не прятался под медальоном Афер в правом верхнем углу
+  roof += `<g transform="translate(-150 0)"><path d="M1700 760 V420 h120 V760 Z" fill="#1a0d12"/><path d="M1690 420 L1760 340 L1830 420 Z" fill="#140a10"/>${arch(1735, 520, 50, 120, 'url(#win-warm)')}`;
+  roof += `<path d="M1760 340 V315" stroke="${INK}" stroke-width="5"/><g transform="translate(0 175)"><g class="sway2" style="transform-origin:1760px 130px"><path d="M1710 130 h100 M1810 130 l-18 -10 M1810 130 l-18 10" stroke="${INK}" stroke-width="5"/>
     <path d="M1720 130 q-4 -40 26 -44 q-6 -16 10 -22 q12 10 6 22 q24 6 20 44 Z" fill="${INK}"/></g>`;
   if (vaneShard) roof += `${glow(1786, 110, 50, 50, 'star', 'twinkle')}<polygon points="${starPath(1786, 110, 16, 5)}" fill="#ffd86b" class="glint"/>`;
+  roof += '</g></g>';
   // пожарная лестница вниз
   roof += `<path d="M1700 760 V600 M1750 760 V600 M1700 620 h50 M1700 660 h50 M1700 700 h50 M1700 740 h50" stroke="${INK}" stroke-width="6" transform="translate(95 0)"/><path d="M1680 600 q45 -40 90 0" stroke="${INK}" stroke-width="6" fill="none" transform="translate(95 0)"/>`;
   // кошачий тайник в трубе

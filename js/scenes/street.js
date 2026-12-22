@@ -67,8 +67,8 @@ export const streetScenes = {
     { type: 'narr', text: 'Огромная вывеска на кронштейнах. Трубки побиты, буквы осыпались и висят на проводах. Уцелела только нижняя строчка: «…вернусь къ утру».' },
     ...AFER_IN,
     ...AFER_OUT,
-    { type: 'trial', game: 'sign', word: 'ГУЛЯЮ', decoys: 'ЗАКОЕ', tries: 3, timer: 80000,
-      hint: 'Пять букв. Так пишут в записке, когда ушли без спроса и скоро вернутся.', under: '…вернусь къ утру', win: 'Вывеска вспыхнула!', ok: 'win', fail: 'lose' },
+    { type: 'trial', game: 'sign', word: 'ГУЛЯЮ', decoys: 'ОЕ', lock: 1, help: true, timer: 60000,
+      hint: 'Кто-то ушёл погулять и оставил записку: «Г _ _ _ _, вернусь к утру». Собери слово. Ошибёшься — ещё одна буква загорится сама.', under: '…вернусь къ утру', win: 'Вывеска вспыхнула!', ok: 'win', fail: 'lose' },
     { label: 'win', type: 'set', vars: { 'player.signSolved': true, 'player.clues.walk': true } },
     { type: 'shard', why: 'вывеска' },
     { type: 'narr', text: 'Трубки вздрагивают, и над улицей загорается: «ГУЛЯЮ». Под ним мелко: «вернусь къ утру». Из трубки выкатывается тёплый осколок Звезды.' },
@@ -125,7 +125,7 @@ export const streetScenes = {
     { type: 'set', vars: { 'player.clues.rat': true } },
     { label: 'deal', type: 'line', who: 'rat', text: 'Осколок вещь тяжёлая. Клади на весы, что не жалко. Перевесишь, и он твой.' },
     { type: 'trial', game: 'scale', price: s => (s.player.pawnBadge ? 1 : (s.player.items || []).includes('Визитка ломбарда') ? 2 : 3),
-      hint: 'Чаша с осколком должна подняться. Крыса не говорит, сколько что весит, но комментирует.',
+      hint: 'Нажимай на свои вещи внизу, пока чаша с осколком не поднимется, потом жми «Ударить по рукам». Не хватает вещей — клади кусочек души.',
       onResult: (c, r) => {
         if (!r.ok) return;
         const p = c.state.player;

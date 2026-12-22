@@ -168,8 +168,11 @@ button { font: inherit; color: inherit; }
 @keyframes burn { to { transform: scaleX(0) } }
 @keyframes spark { to { transform: scale(1.4) } }
 
-.cn-skip { position: absolute; right: 90px; top: 120px; font: 22px var(--hand); color: #fff9; opacity: 0; transition: .3s; z-index: 16; }
-.cn-skip.on { opacity: 1; }
+.cn-skip { position: absolute; right: 80px; bottom: 120px; z-index: 30; font: 24px var(--hand); color: #f1e4c2cc; background: #12080bcc; border: 1px solid #6e521c; border-radius: 4px; padding: 6px 16px; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .3s, color .2s; }
+.cn-skip small { font: 15px var(--body, serif); opacity: .7; border: 1px solid #6e521c; border-radius: 3px; padding: 0 5px; margin: 0 2px; }
+.cn-skip.on { opacity: .8; pointer-events: auto; }
+.cn-skip:hover { opacity: 1; color: #fff0c0; }
+.cn-choice.on ~ .cn-skip, .cn-trial.on ~ .cn-skip { opacity: 0; pointer-events: none; }
 
 /* ── исследование: горячие точки и интерфейс в раме ── */
 .ex-hot { position: absolute; inset: 0; z-index: 10; transition: opacity .3s; }
@@ -179,7 +182,20 @@ button { font: inherit; color: inherit; }
 .spot:hover::before, .spot.hint::before { opacity: 1; }
 .spot > span { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -6px); white-space: nowrap; font: 30px var(--hand); color: var(--bone); text-shadow: 0 2px 2px #000, 0 0 14px #000; opacity: 0; transition: .2s; pointer-events: none; }
 .spot > span::before { content: '❧ '; color: var(--gold); }
+.spot > span { opacity: .62; }
 .spot:hover > span { opacity: 1; transform: translate(-50%, -14px); }
+.spot.fresh > span { opacity: .9; }
+/* подписи у краёв сцены не уезжают за раму и под табличку действия */
+.spot.lb-in > span { bottom: auto; top: 6px; }
+.spot.lb-b > span { bottom: auto; top: 100%; }
+.spot.lb-l > span { left: 0; transform: translateY(-6px); }
+.spot.lb-r > span { left: auto; right: 0; transform: translateY(-6px); }
+.spot.lb-l:hover > span, .spot.lb-r:hover > span { transform: translateY(-14px); }
+.spot.lb-in:not(.lb-l):not(.lb-r) > span { transform: translate(-50%, 0); }
+.spot.fresh > span::before { content: '✦ '; color: #ffd86b; text-shadow: 0 0 10px #ffb84a; }
+.spot.fresh::after { content: ''; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: #ffe7a0; box-shadow: 0 0 12px 4px #ffcf6a88; animation: freshdot 1.8s ease-in-out infinite; pointer-events: none; }
+@keyframes freshdot { 0%, 100% { opacity: .25; transform: scale(.7); } 50% { opacity: .9; transform: scale(1.15); } }
+.lite .spot.fresh::after { animation: none; opacity: .7; }
 .spot.exit > span::after { content: ' →'; color: var(--gold); }
 .spot.locked > span { color: var(--smoke); }
 .ex-holding .spot { cursor: none; }
@@ -452,6 +468,8 @@ button { font: inherit; color: inherit; }
 .sg-slot { width: 112px; height: 140px; border: 0; cursor: pointer; background: #140a0c; box-shadow: inset 0 0 0 2px #3b1a20; display: grid; place-items: center; }
 .sg-slot span { font: 400 96px var(--title); color: #4a1a22; }
 .sg-slot.full span { color: #ffb3bb; text-shadow: 0 0 8px #ff4a5a, 0 0 22px #ff4a5a, 0 0 46px #ff2a3a; }
+.sg-slot.lock { cursor: default; border-color: #e8cd85; }
+.sg-slot.lock span { color: #fff0c0; text-shadow: 0 0 8px #ffd86b, 0 0 22px #ffb84a, 0 0 46px #ff9a2a; }
 .sg-slot.lit span { color: #fff4d6; text-shadow: 0 0 8px #ffd27a, 0 0 26px #ffb340, 0 0 60px #ff9a2a; animation: neonOn .5s; }
 @keyframes neonOn { 0%, 40% { opacity: .2 } 20%, 60%, 100% { opacity: 1 } }
 .sg-sub { font: italic 24px var(--text); color: var(--smoke); min-height: 30px; }
@@ -614,6 +632,8 @@ button { font: inherit; color: inherit; }
 .lk-spark { position: absolute; left: 50%; top: 86px; transform: translateX(-50%); pointer-events: none; opacity: 0; font: 28px var(--hand); color: #fff1c6; text-shadow: 0 0 12px #ffb340, 0 0 24px #ffb340; }
 .lk-wheel.click .lk-spark { animation: lkclick 1s ease-out; }
 .lk-wheel.click .lk-win { animation: lkglow 1s ease-out; }
+.lk-wheel.ok .lk-win b { color: #fff0c0; text-shadow: 0 0 10px #ffd86b, 0 0 26px #ffb84a; }
+.lk-wheel.ok .lk-win { box-shadow: inset 0 0 0 3px #ffd86b, inset 0 0 20px #000, 0 0 30px #ffd86baa; }
 @keyframes lkclick { 0% { opacity: 0; transform: translate(-50%, 0) scale(.6) } 25% { opacity: 1; transform: translate(-50%, -92px) scale(1.15) } 100% { opacity: 0; transform: translate(-50%, -120px) } }
 @keyframes lkglow { 20% { box-shadow: inset 0 0 0 3px #fff1c6, inset 0 0 20px #000, 0 0 40px #ffb340; } }
 
@@ -630,6 +650,8 @@ button { font: inherit; color: inherit; }
 
 /* ── касания: подписи точек видны всегда, на телефоне нет наведения ── */
 .touch .spot > span { opacity: .8; font-size: 26px; transform: translate(-50%, -8px); }
+.touch .spot.lb-l > span, .touch .spot.lb-r > span { transform: translateY(-8px); }
+.touch .spot.lb-in:not(.lb-l):not(.lb-r) > span { transform: translate(-50%, 0); }
 .touch .spot::before { opacity: .55; }
 .touch .ex-holding .spot > span::before { content: 'применить: '; color: var(--gold-hi); }
 .touch .cn-stage { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }

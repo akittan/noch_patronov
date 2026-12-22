@@ -42,7 +42,16 @@ async function sign(c, b) {
   const slots = [...f.body.querySelectorAll('.sg-slot')];
   const tiles = [...f.body.querySelectorAll('.sg-tile')];
   const placed = Array(word.length).fill(null); // индекс плашки в каждом слоте
-  let tries = b.tries || 3;
+  // помощь: первые буквы уже горят, каждая ошибка зажигает ещё одну, по таймеру вывеска загорается сама
+  const locked = new Set();
+  const lockNext = () => {
+    const i = word.findIndex((_, k) => !locked.has(k));
+    if (i < 0) return;
+    const ti = letters.findIndex((l, k) => l === word[i] && !placed.includes(k));
+    placed[i] = ti; locked.add(i);
+  };
+  for (let k = 0; k < (b.lock || 0); k++) lockNext();
+  let tries = b.help ? Infinity : (b.tries || 3);
   let busy = false;
 
   return new Promise(res => {
@@ -54,12 +63,13 @@ async function sign(c, b) {
       removeEventListener('keydown', onKey);
       await wait(ok ? 1400 : 900);
       await f.close();
-      res({ ok, data: { tries: (b.tries || 3) - tries } });
+      res({ ok, data: { tries: b.help ? 0 : (b.tries || 3) - tries } });
     };
     const draw = () => {
       slots.forEach((s, i) => {
         s.querySelector('span').textContent = placed[i] == null ? '' : letters[placed[i]];
         s.classList.toggle('full', placed[i] != null);
+        s.classList.toggle('lock', locked.has(i));
       });
       tiles.forEach((t, i) => t.classList.toggle('used', placed.includes(i)));
     };
@@ -80,9 +90,10 @@ async function sign(c, b) {
       f.host.classList.add('spark');
       setTimeout(() => f.host.classList.remove('spark'), 700);
       if (tries <= 0) { f.msg('Пш-ш-ш. Вывеска перегорела окончательно.', true, 0); return finish(false); }
-      f.msg(`«${guess}»? Искры. Не то слово. Попыток осталось: ${tries}`, true);
+      f.msg(b.help ? `«${guess}»? Искры. Не то слово. Ещё одна буква загорелась сама.` : `«${guess}»? Искры. Не то слово. Попыток осталось: ${tries}`, true);
       await wait(700);
-      placed.fill(null);
+      for (let i = 0; i < placed.length; i++) if (!locked.has(i)) placed[i] = null;
+      if (b.help) lockNext();
       draw();
       busy = false;
     };
@@ -98,19 +109,31 @@ async function sign(c, b) {
     tiles.forEach((t, i) => t.addEventListener('click', e => { e.stopPropagation(); put(i); }));
     slots.forEach((s, i) => s.addEventListener('click', e => {
       e.stopPropagation();
-      if (busy || placed[i] == null) return;
+      if (busy || placed[i] == null || locked.has(i)) return;
       placed[i] = null;
       draw();
     }));
     const onKey = e => {
       if (e.target.closest?.('input, textarea, select')) return;
-      if (e.code === 'Backspace') { const k = placed.map(x => x != null).lastIndexOf(true); if (k >= 0 && !busy) { placed[k] = null; draw(); } return; }
+      if (e.code === 'Backspace') { const k = placed.map((x, i) => x != null && !locked.has(i)).lastIndexOf(true); if (k >= 0 && !busy) { placed[k] = null; draw(); } return; }
       const ch = (e.key || '').toUpperCase();
       const ti = letters.findIndex((l, i) => l === ch && !placed.includes(i));
       if (ti >= 0) put(ti);
     };
     addEventListener('keydown', onKey);
-    to = setTimeout(() => { f.msg('Время вышло. Вывеска погасла.', true, 0); finish(false); }, timer);
+    to = setTimeout(async () => {
+      if (!b.help) { f.msg('Время вышло. Вывеска погасла.', true, 0); return finish(false); }
+      // время вышло: Афер дует на трубки, и вывеска загорается сама
+      busy = true;
+      word.forEach((_, i) => { if (!locked.has(i)) { placed[i] = null; } });
+      word.forEach((_, i) => { if (!locked.has(i)) lockNext(); });
+      draw();
+      f.host.classList.add('win');
+      slots.forEach(sl => sl.classList.add('lit'));
+      c.audio?.sfx('chime');
+      f.msg(b.timeout || 'Афер дует на трубки, и вывеска вспыхивает сама.', false, 0);
+      finish(true);
+    }, timer);
     draw();
   });
 }
@@ -140,11 +163,13 @@ export const PAWN = {
   'Протокол': [1, 'Протокол? Сожгу на всякий случай. Беру.'],
 };
 const SOUL = 3;
+const KEEP = new Set(['Квитанция счётчика', 'Ключи от такси', 'Посылка для Ёлки', 'Блокнот репортёра', 'Полицейский значок', 'Колода без масти', 'Счастливая монета', 'Чаевые от Ёлки', 'Расписка Ёлки', 'Первая полоса', 'Протокол']);
 
 async function scale(c, b) {
   const p = c.state.player;
   const price = typeof b.price === 'function' ? b.price(c.state) : (b.price ?? 3);
-  const own = p.items || [];
+  // вещи ролей и личных дел крысе не продаются, иначе дело уже не закрыть
+  const own = (p.items || []).filter(it => !KEEP.has(it));
   const f = frame(c, { kind: 'торг', title: 'Весы Ломбарда душъ', hint: b.hint, cls: 'tr-scale' });
   f.body.innerHTML = `
     <div class="sc-rig">
@@ -416,6 +441,7 @@ async function lockbox(c, b) {
       const w = wheels[i];
       w.classList.remove('click');
       if (val[i] === code[i]) { void w.offsetWidth; w.classList.add('click'); c.audio?.sfx('pick'); }
+      if (b.glow) w.classList.toggle('ok', val[i] === code[i]);
     };
     const open = () => {
       if (done) return;

@@ -305,7 +305,7 @@ export const questScenes = {
     { type: 'set', vars: { 'player.q.trick': true } },
     { type: 'emit', event: 'quest', data: { step: 2 } },
     { type: 'narr', text: 'Крыса ныряет под шкаф. У тебя минута. Шкатулка за прилавком заперта на три колёсика с цифрами.' },
-    { type: 'trial', game: 'lockbox', title: 'Шкатулка крысы', hint: 'Крути колёсики. Когда цифра встаёт на место, пальцы чувствуют щелчок. Открой, пока крыса под шкафом.', timer: 60000, ok: 'open', fail: 'caught' },
+    { type: 'trial', game: 'lockbox', title: 'Шкатулка крысы', wheels: 2, tries: 5, glow: true, hint: 'Крути два колёсика стрелками. Правильная цифра щёлкает и загорается золотом. Когда горят оба, жми «Открыть крышку».', timer: 90000, ok: 'open', fail: 'caught' },
     { label: 'open', type: 'sfx', name: 'cards' },
     { type: 'narr', text: 'Крышка поддаётся. Колода прыгает тебе в ладонь сама, как собака, которая три года ждала у двери. Под ней лежит осколок Звезды.' },
     { type: 'give', item: 'Колода без масти' },

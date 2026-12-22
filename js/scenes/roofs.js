@@ -18,7 +18,7 @@ export const roofsLocation = {
     spots: [
       { x: 20, y: 520, w: 250, h: 320, label: 'Лифт вниз', go: 'hotel', kind: 'exit' },
       { x: 1180, y: 500, w: 270, h: 340, label: 'Снеговик-часовой', scene: 'snowman', uses: { 'Морковка': 'snowman_carrot', 'Полицейский значок': 'snowman_badge' } },
-      { x: 1690, y: 60, w: 170, h: 180, label: 'Флюгер с осколком', scene: 'vane', when: '!player.vaneDone' },
+      { x: 1560, y: 230, w: 150, h: 170, lbl: 'lb-b lb-r', label: 'Флюгер с осколком', scene: 'vane', locked: '!player.roofPass', lockedLabel: 'Флюгер (сначала снеговик)', lockedScene: 'vane', when: '!player.vaneDone' },
       { x: 1770, y: 560, w: 110, h: 200, label: 'Пожарная лестница на улицу', go: 'street', kind: 'exit' },
     ],
   },
@@ -28,7 +28,7 @@ export const roofsScenes = {
   roofs_enter: { id: 'roofs_enter', beats: [
     ...AFER_IN,
     { type: 'line', who: 'afer', mood: 'calm', text: 'Крыши «Полночи». Отсюда виден весь город. И весь город видит тебя, так что не размахивай руками.' },
-    { type: 'line', who: 'afer', mood: 'think', text: 'Флюгер на соседней крыше светится. Но там часовой с фонарём. И, кажется, с характером.' },
+    { type: 'line', who: 'afer', mood: 'think', text: 'Видишь, на соседней крыше светится флюгер? Там осколок. Но дорогу сторожит снеговик с фонарём. Начни с него: нажми на снеговика.' },
     { type: 'line', who: 'afer', mood: 'smug', when: "player.rnd.roofs == 'sweep'", text: 'Трубочист! Пожми ему руку, это к удаче. Мне пожимать нечем, я на ниточках.' },
     { type: 'line', who: 'afer', mood: 'angry', when: "player.rnd.roofs == 'crow'", text: 'Ворона на антенне. Держи блестящее при себе.' },
     ...AFER_OUT,
@@ -48,7 +48,7 @@ export const roofsScenes = {
     { type: 'line', who: 'snowman', text: 'У флюгера Звезда зацепилась и треснула. Ёлка ойкнула и ушла вниз. А осколки разлетелись кто куда.' },
     { type: 'set', vars: { 'player.clues.snowman': true } },
     { type: 'goto', to: 'ask1' },
-    { label: 'jump', type: 'narr', text: 'Снеговик поворачивает фонарь к луне. Пока луч смотрит в другую сторону, ты перебегаешь по соседним крышам.' },
+    { label: 'jump', type: 'narr', text: 'Снеговик поворачивает фонарь к луне. Пока луч смотрит в другую сторону, ты перебегаешь по соседним крышам. Флюгер теперь прямо перед тобой: нажми на него.' },
     { type: 'set', vars: { 'player.roofPass': 'sneak' } },
     { type: 'end' },
     { label: 'back', type: 'line', who: 'snowman', text: 'Правильно. Тут скользко. И я злой.' },
@@ -62,7 +62,7 @@ export const roofsScenes = {
     { type: 'line', who: 'snowman', text: 'Морковка! Ровная! Гордая! В коллекцию! Ты знаешь толк в носах.' },
     { type: 'set', vars: { 'player.roofPass': 'carrot', 'player.clues.snowman': true } },
     { type: 'add', vars: { 'player.light': 1 } },
-    { type: 'line', who: 'snowman', text: 'Проходи. И раз мы теперь друзья: в полночь тут шла Ёлка. В шубе, со Звездой на макушке. У флюгера Звезда зацепилась и треснула.' },
+    { type: 'line', who: 'snowman', text: 'Проходи к флюгеру. И раз мы теперь друзья: в полночь тут шла Ёлка. В шубе, со Звездой на макушке. У флюгера Звезда зацепилась и треснула.' },
     { type: 'line', who: 'snowman', text: 'Ёлка ойкнула и ушла вниз. Я её не задерживал. Звезда, знаешь ли, лучший пропуск.' },
     { type: 'end' },
     { label: 'passed', type: 'line', who: 'snowman', text: 'Спасибо, но я тебя уже пропустил. Морковку оставь себе. Нет, дай. Нет, оставь.' },
@@ -70,7 +70,7 @@ export const roofsScenes = {
 
   snowman_badge: { id: 'snowman_badge', refresh: true, beats: [
     { type: 'goto', to: 'passed', when: 'player.roofPass' },
-    { type: 'line', who: 'snowman', text: 'Значок? Бывший полицейский? Бывших полицейских не бывает. Проходите, офицер.' },
+    { type: 'line', who: 'snowman', text: 'Значок? Бывший полицейский? Бывших полицейских не бывает. Проходите к флюгеру, офицер.' },
     { type: 'set', vars: { 'player.roofPass': 'badge' } },
     { type: 'end' },
     { label: 'passed', type: 'line', who: 'snowman', text: 'Я уже пропустил вас, офицер. Можно опустить значок, у меня от него снег тает.' },
@@ -88,7 +88,7 @@ export const roofsScenes = {
     { type: 'line', who: 'afer', mood: 'think', text: 'Иголка. Еловая. На крыше. Ты думаешь то же, что и я? Нет, я ещё не готова это произнести.' },
     ...AFER_OUT,
     { type: 'end' },
-    { label: 'blocked', type: 'narr', text: 'К флюгеру не пройти: на дороге стоит снеговик-часовой и светит фонарём прямо тебе в лицо.' },
+    { label: 'blocked', type: 'narr', text: 'К флюгеру не пройти: дорогу сторожит снеговик-часовой. Сначала нажми на снеговика и выбери, как пройти мимо него.' },
   ] },
 
   // Башенные часы: перевести стрелки ржавыми шестернями

@@ -101,7 +101,7 @@ export class Cinema {
         <div class="cn-frame">${frameSVG()}</div>
         <div class="cn-curtain"><i class="l"></i><i class="r"></i></div>
         <div class="cn-grain"></div>
-        <div class="cn-skip">${matchMedia('(pointer: coarse)').matches ? 'держи палец — пропустить' : 'держи Esc — пропустить'}</div>
+        <button class="cn-skip" type="button">пропустить ${matchMedia('(pointer: coarse)').matches ? '' : '<small>Esc</small>'} ⏭</button>
       </div>`;
     const q = s => this.root.querySelector(s);
     this.el = {
@@ -122,29 +122,24 @@ export class Cinema {
     this.advanceResolvers = [];
     this.advance = () => { const r = this.advanceResolvers.shift(); if (r) r(); };
     this.el.stage.addEventListener('click', e => {
-      if (e.target.closest('.cn-choice, .cn-trial, .ex-hud, .spot, .ex-box, .ex-afer, .ex-modal, .ex-sign')) return;
+      if (e.target.closest('.cn-choice, .cn-trial, .ex-hud, .spot, .ex-box, .ex-afer, .ex-modal, .ex-sign, .cn-skip')) return;
       this.advance();
     });
-    let escTimer = null;
     addEventListener('keydown', e => {
       if (e.target.closest?.('input, textarea, select')) return;
       if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); this.advance(); }
-      if (e.code === 'Escape' && !escTimer) {
-        this.el.skip.classList.add('on');
-        escTimer = setTimeout(() => this.skip(), 900);
-      }
+      // одно нажатие Esc пропускает реплики до ближайшего выбора (держать не нужно)
+      if (e.code === 'Escape' && !e.repeat && this.playing) this.skip();
     });
-    addEventListener('keyup', e => {
-      if (e.code === 'Escape') { clearTimeout(escTimer); escTimer = null; this.el.skip.classList.remove('on'); }
-    });
+    this.el.skip.addEventListener('click', e => { e.stopPropagation(); this.skip(); });
     // на телефоне: долгое касание сцены пропускает реплики, как долгий Esc
     let holdTimer = null;
-    const holdEnd = () => { clearTimeout(holdTimer); holdTimer = null; if (!escTimer) this.el.skip.classList.remove('on'); };
+    const holdEnd = () => { clearTimeout(holdTimer); holdTimer = null; };
     this.el.stage.addEventListener('pointerdown', e => {
       if (e.pointerType === 'mouse' || !this.playing) return;
-      if (e.target.closest('.cn-choice, .cn-trial, .ex-hud, .spot, .ex-box, .ex-modal')) return;
+      if (e.target.closest('.cn-choice, .cn-trial, .ex-hud, .spot, .ex-box, .ex-modal, .cn-skip')) return;
       clearTimeout(holdTimer);
-      holdTimer = setTimeout(() => { this.el.skip.classList.add('on'); holdTimer = setTimeout(() => this.skip(), 700); }, 350);
+      holdTimer = setTimeout(() => this.skip(), 1000);
     });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => this.el.stage.addEventListener(t, holdEnd));
     this.el.stage.addEventListener('contextmenu', e => { if (matchMedia('(pointer: coarse)').matches) e.preventDefault(); });
@@ -199,6 +194,7 @@ export class Cinema {
     this.emit('scene_start');
     this.exitTo = null;
     this.playing = true;
+    this.el.skip.classList.add('on');
     let i = 0;
     while (i < scene.beats.length) {
       const b = scene.beats[i];
@@ -210,6 +206,7 @@ export class Cinema {
     }
     this.hideLine();
     this.playing = false;
+    this.el.skip.classList.remove('on');
     this.skipping = false;
     this.emit('scene_end');
     const out = this.exitTo ? { location: this.exitTo } : null;

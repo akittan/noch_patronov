@@ -166,7 +166,8 @@ export class Explorer {
       const warrant = s.go && s.go === banned;
       const locked = warrant || (s.locked && evalWhen(s.locked, st));
       const label = warrant ? `${s.label}: опечатано ордером` : locked && s.lockedLabel ? s.lockedLabel : s.label;
-      return `<button class="spot ${s.kind || ''}${locked ? ' locked' : ''}" data-i="${i}" style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px"><span>${esc(fill(label, st))}</span></button>`;
+      const fresh = s.scene && !s.kind && !locked && !p.opened?.[s.scene];
+      return `<button class="spot ${s.kind || ''}${locked ? ' locked' : ''}${fresh ? ' fresh' : ''}${s.lbl ? ' ' + s.lbl : `${s.y < 300 ? ' lb-in' : ''}${s.x < 220 ? ' lb-l' : s.x + s.w > 1700 ? ' lb-r' : ''}`}" data-i="${i}" style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px"><span>${esc(fill(label, st))}</span></button>`;
     }).join('');
     this.el.hot.querySelectorAll('.spot').forEach(b => b.addEventListener('click', e => {
       e.stopPropagation();
@@ -241,6 +242,8 @@ export class Explorer {
     }
     if (spot.locked && evalWhen(spot.locked, st) && spot.lockedScene) return this.play(spot.lockedScene);
     if (spot.go) return this.go(spot.go);
+    // открытое место больше не мигает звёздочкой «ещё не смотрел»
+    if (spot.scene && !st.player.opened?.[spot.scene]) st.player.opened = { ...(st.player.opened || {}), [spot.scene]: true };
     await this.play(spot.scene);
   }
 
