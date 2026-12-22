@@ -59,7 +59,7 @@ export const intro = {
     { type: 'line', who: 'afer', mood: 'calm', voice: 'intro_14', text: 'Сегодня Звезду ищешь не только ты. По городу уже бегают другие. Кто найдёт осколки первым, тот и забирает.' },
 
     // Диалог 1: мотив (влияет на доверие Афер и на ивент)
-    { type: 'line', who: 'afer', mood: 'think', voice: 'intro_15', text: 'Прежде чем я тебя благословлю, скажи честно. Зачем тебе Звезда?' },
+    { type: 'line', who: 'afer', mood: 'reach', voice: 'intro_15', text: 'Прежде чем я тебя благословлю, скажи честно. Зачем тебе Звезда?' },
     {
       type: 'choice', id: 'motive', prompt: 'Чат решает. Зачем тебе Звезда?', timer: 45000, defaultIndex: 0,
       options: [

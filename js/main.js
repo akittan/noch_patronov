@@ -12,7 +12,7 @@ import { initPerf, watchFps, goFullscreen } from './perf.js';
 initPerf();
 
 const C = 'assets/chars/';
-const AFER_MOODS = Object.fromEntries(['calm', 'smug', 'shock', 'angry', 'think', 'soft', 'wave', 'fly'].map(m => [m, `${C}afer-${m}.webp`]));
+const AFER_MOODS = Object.fromEntries(['calm', 'smug', 'shock', 'angry', 'think', 'soft', 'wave', 'fly', 'reach'].map(m => [m, `${C}afer-${m}.webp`]));
 
 export const actors = {
   afer: { name: 'Афер Гопо', moods: AFER_MOODS, pitch: 1.25, html: `<div class="sprite afer"><img src="${AFER_MOODS.calm}" alt="Афер Гопо"></div>` },

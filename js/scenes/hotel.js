@@ -15,7 +15,7 @@ export const hotelLocation = {
     spots: [
       { x: 620, y: 372, w: 340, h: 270, label: 'Портье', scene: 'porter' },
       { x: 1430, y: 280, w: 420, h: 580, label: 'Ёлка без Звезды', scene: 'tree', uses: { 'Буква «Ё»': 'tree_yo', 'Блёстки со Звезды': 'tree_glitter' } },
-      { x: 110, y: 262, w: 300, h: 580, label: 'Лифт на крышу', go: 'roofs', locked: 'player.shards < 2', lockedScene: 'elevator', lockedLabel: 'Лифт на крышу: нужно 2 осколка' },
+      { x: 110, y: 262, w: 300, h: 580, lbl: 'lb-b lb-l', label: 'Лифт на крышу', go: 'roofs', locked: 'player.shards < 2', lockedScene: 'elevator', lockedLabel: 'Лифт на крышу: нужно 2 осколка' },
       { x: 1150, y: 372, w: 200, h: 478, label: 'Выход на улицу', go: 'street', kind: 'exit' },
     ],
   },
@@ -135,7 +135,7 @@ export const hotelScenes = {
     // шёпот ведущей: Афер говорит его вслух на стриме игрока
     { type: 'goto', to: 'whisper', when: 'player.whisper' },
     { type: 'goto', to: 'hints', when: 'player.blessing' },
-    { type: 'line', who: 'afer', mood: 'smug', text: 'Звал? Отлично. У меня к тебе деловое предложение.' },
+    { type: 'line', who: 'afer', mood: 'reach', text: 'Звал? Отлично. У меня к тебе деловое предложение.' },
     { type: 'line', who: 'afer', mood: 'calm', text: 'Я могу тебя благословить. Одна подсказка в самый трудный момент. Но бесплатно ангелы не работают.' },
     { type: 'choice', id: 'blessing', prompt: 'Чат, берём благословение?', timer: 40000, options: [
       { id: 'deal', text: '«Согласен на что угодно!»', set: { 'player.blessing': 'deal' }, add: { 'player.aferTrust': 1 } },

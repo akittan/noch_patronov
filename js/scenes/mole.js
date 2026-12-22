@@ -23,7 +23,7 @@ const ENVELOPE = `<h2>Конверт от Афер</h2>
 export function envelopeScene(round) {
   return { id: 'envelope', beats: [
     ...AFER_IN,
-    { type: 'line', who: 'afer', mood: 'smug', remark: 'шёпотом', text: 'Тс-с. У меня для тебя конверт. Такой же сейчас получил каждый гость. Почти такой же.' },
+    { type: 'line', who: 'afer', mood: 'reach', remark: 'шёпотом', text: 'Тс-с. У меня для тебя конверт. Такой же сейчас получил каждый гость. Почти такой же.' },
     { type: 'line', who: 'afer', mood: 'think', remark: 'шёпотом', text: 'В одном из них моё задание на первый матч. Открой так, чтобы никто не подсмотрел.' },
     { type: 'call', fn: async c => {
       const p = c.state.player;
