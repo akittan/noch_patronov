@@ -413,7 +413,7 @@ export function hotelLobby(state) {
     if (gold) mid += glow(kx, ky + 26, 36, 36, 'star', 'twinkle');
   }
   // портье и стойка
-  mid += `<image href="assets/chars/porter.png" x="638" y="318" width="322" height="343" class="porter"/>`;
+  mid += `<image href="assets/chars/porter.webp" x="638" y="318" width="322" height="343" class="porter"/>`;
   mid += `<rect x="500" y="650" width="580" height="210" fill="url(#mahog)"/><rect x="486" y="632" width="608" height="26" fill="url(#brass)"/>
     <rect x="540" y="690" width="500" height="130" fill="none" stroke="#6e521c" stroke-width="3"/><rect x="552" y="702" width="476" height="106" fill="none" stroke="#6e521c" stroke-width="1"/>
     <rect x="680" y="735" width="220" height="40" fill="#170a08" stroke="url(#brass)" stroke-width="3"/><text class="plaque" x="790" y="764" font-size="24" text-anchor="middle">ПОРТЬЕ</text>
@@ -510,7 +510,7 @@ export function depot(state) {
   // иней на котле
   for (let i = 0; i < 30; i++) mid += `<circle cx="${(340 + r() * 520).toFixed(0)}" cy="${(480 + r() * 260).toFixed(0)}" r="${(1 + r() * 2.4).toFixed(1)}" fill="#dfe6f5" opacity=".6"/>`;
   // Дед Мороз на перроне (появляется, когда поезд прибыл)
-  if (arrived) mid += `${glow(1110, 560, 220, 240, 'cold')}<defs><linearGradient id="santa-fade" x1="0" y1="0" x2="0" y2="1"><stop offset=".8" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="santa-m" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#santa-fade)"/></mask></defs><image href="assets/chars/santa.png" x="858" y="381" width="433" height="401" class="santa-npc" mask="url(#santa-m)"/>`;
+  if (arrived) mid += `${glow(1110, 560, 220, 240, 'cold')}<defs><linearGradient id="santa-fade" x1="0" y1="0" x2="0" y2="1"><stop offset=".8" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="santa-m" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#santa-fade)"/></mask></defs><image href="assets/chars/santa.webp" x="858" y="381" width="433" height="401" class="santa-npc" mask="url(#santa-m)"/>`;
   else mid += `<text class="plaque" x="1100" y="640" font-size="26" text-anchor="middle" opacity=".7">ПЕРРОНЪ ПУСТЪ</text>`;
   // стена улик
   const suspects = [p.name, ...Object.values(w.rivals || {}).map(x => x.name)].filter(Boolean).slice(0, 6);

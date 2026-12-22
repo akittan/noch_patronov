@@ -12,7 +12,7 @@ import { initPerf, watchFps, goFullscreen } from './perf.js';
 initPerf();
 
 const C = 'assets/chars/';
-const AFER_MOODS = Object.fromEntries(['calm', 'smug', 'shock', 'angry', 'think', 'soft', 'wave', 'fly'].map(m => [m, `${C}afer-${m}.png`]));
+const AFER_MOODS = Object.fromEntries(['calm', 'smug', 'shock', 'angry', 'think', 'soft', 'wave', 'fly'].map(m => [m, `${C}afer-${m}.webp`]));
 
 export const actors = {
   afer: { name: 'Афер Гопо', moods: AFER_MOODS, pitch: 1.25, html: `<div class="sprite afer"><img src="${AFER_MOODS.calm}" alt="Афер Гопо"></div>` },
@@ -20,8 +20,12 @@ export const actors = {
 for (const [id, name, pitch] of [['porter', 'Портье', 0.7], ['pigeon', 'Голубь-информатор', 1.5], ['snowman', 'Снеговик-часовой', 0.8], ['tree', 'Ёлка', 1.1], ['santa', 'Дед Мороз', 0.6]]) {
   // Ёлка без Звезды: Звезда треснула о флюгер, на макушке пусто
   const file = id === 'tree' ? 'tree-bare' : id;
-  actors[id] = { name, pitch, html: `<div class="sprite npc ${id}"><img src="${C}${file}.png" alt="${name}"></div>` };
+  actors[id] = { name, pitch, html: `<div class="sprite npc ${id}"><img src="${C}${file}.webp" alt="${name}"></div>` };
 }
+// пока гость читает афишу, тихо подгружаем всех актёров, чтобы на сцене они появлялись без задержки
+const warm = () => [...Object.values(AFER_MOODS), ...['porter', 'pigeon', 'snowman', 'tree-bare', 'santa'].map(f => `${C}${f}.webp`)]
+  .forEach(src => { const i = new Image(); i.decoding = 'async'; i.src = src; });
+if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 3000 }); else setTimeout(warm, 1500);
 // Крыса в цилиндре — кукла театра теней на тростях, как в вертепе
 const RAT = `<div class="sprite puppet rat"><svg viewBox="0 0 300 460" width="300" height="460">
   <path d="M120 470 V330 M232 470 L214 250" stroke="#3a2414" stroke-width="5"/>

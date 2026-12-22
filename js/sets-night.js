@@ -114,7 +114,7 @@ export function signStreet(state) {
     <rect x="1630" y="590" width="210" height="160" fill="url(#win-warm)" opacity=".65"/>${glow(1735, 670, 140, 110, 'warm')}`;
   for (let i = 0; i < 5; i++) mid += `<g transform="rotate(${(-6 + i * 3)} ${1650 + i * 40} 640)"><rect x="${1636 + i * 40}" y="606" width="36" height="52" fill="#e9dcbc"/><path d="M${1640 + i * 40} 616 h28 M${1640 + i * 40} 624 h22 M${1640 + i * 40} 632 h26" stroke="#2a1a12" stroke-width="2"/></g>`;
   mid += `<rect x="1630" y="770" width="210" height="40" fill="${INK}"/><text class="neon small" x="1735" y="798" font-size="19" fill="#ffd27a" text-anchor="middle">НОЧНОЙ ВѢСТНИКЪ</text>`;
-  mid += `<image href="assets/chars/pigeon.png" x="1638" y="298" width="203" height="224"/>`;
+  mid += `<image href="assets/chars/pigeon.webp" x="1638" y="298" width="203" height="224"/>`;
   mid += snowcap(r, 1590, 516, 290, 10);
   // мостовая
   mid += `<path d="M${X} 880 H${X + BW} V1080 H${X} Z" fill="#170d12"/>`;
@@ -218,7 +218,7 @@ export function roofs(state) {
   });
   roof += `<rect x="636" y="618" width="550" height="14" fill="${INK}"/>`;
   // снеговик-часовой
-  roof += `${glow(1310, 640, 170, 190, 'warm', 'lampglow')}<image href="assets/chars/snowman.png" x="1132" y="497" width="330" height="353"/>`;
+  roof += `${glow(1310, 640, 170, 190, 'warm', 'lampglow')}<image href="assets/chars/snowman.webp" x="1132" y="497" width="330" height="353"/>`;
   // пропасть и соседняя крыша со шпилем
   roof += `<path d="M1430 840 L1430 1080 H1560 V780 Z" fill="#05030a"/>${glow(1495, 1060, 90, 60, 'warm')}`;
   roof += `<path d="M1560 760 H${X + BW} V1080 H1560 Z" fill="#1c1016"/>${snowcap(r, 1556, 760, 520, 14)}`;

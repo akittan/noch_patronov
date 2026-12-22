@@ -58,7 +58,7 @@ export class Explorer {
         <button class="ex-quest" hidden title="Личное дело"></button>
         <div class="ex-candles"></div>
         <div class="ex-box"></div>
-        <button class="ex-afer" title="Позвать Афер"><span class="oval"><img src="assets/chars/afer-soft.png" alt=""></span><span>позвать Афер</span></button>
+        <button class="ex-afer" title="Позвать Афер"><span class="oval"><img src="assets/chars/afer-soft.webp" alt=""></span><span>позвать Афер</span></button>
         ${mail ? `<button class="ex-mail" title="Пневмопочта">${MAIL_SVG}<span>пневмопочта</span></button>` : ''}
         ${boxes ? `<button class="ex-boxes" title="Упаковочный стол">${BOXES_SVG}<span>упаковать коробки</span></button>` : ''}
       </div>
