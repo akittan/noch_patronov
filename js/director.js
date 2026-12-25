@@ -114,7 +114,8 @@ $('#openEntry').onclick = async () => {
 $('#phases').onclick = async e => {
   const b = e.target.closest('button');
   if (!b || !room) return;
-  await updateDoc(roomRef(room), { phase: b.dataset.phase, phaseAt: serverTimestamp() });
+  // santaCame: был ли поезд Деда Мороза. Если ведущая сразу жмёт «Финал», игра заканчивается без него
+  await updateDoc(roomRef(room), { phase: b.dataset.phase, phaseAt: serverTimestamp(), ...(b.dataset.phase === 'vip' ? { santaCame: true } : {}) });
   toast(`Фаза: ${b.textContent}`);
 };
 
@@ -357,7 +358,7 @@ const WORLD = {
     root.querySelector('.ok').onclick = async () => { const t = root.querySelector('.t').value.trim(); if (!t) return; await broadcast({ kind: 'telegram', head: root.querySelector('.h').value.trim() || 'ТЕЛЕГРАММА', text: t }); closeSheet(); toast('Телеграмма ушла.'); };
   }),
   train: async () => {
-    await updateDoc(roomRef(room), { phase: 'vip', phaseAt: serverTimestamp(), trainAt: serverTimestamp() });
+    await updateDoc(roomRef(room), { phase: 'vip', phaseAt: serverTimestamp(), trainAt: serverTimestamp(), santaCame: true });
     await broadcast({ kind: 'train', text: 'Под городом загудел поезд. Дед Мороз едет за Звездой.' });
     toast('Поезд прибывает. Фаза: «Поезд».');
   },

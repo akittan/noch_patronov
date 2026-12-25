@@ -197,15 +197,17 @@ export function connectLive({ seat, state, cinema, explorer }) {
         await cinema.run({ type: 'title', over: 'Занавес', text: 'Представление окончено', under: 'итоги объявят на шоу', hold: 600000 });
       });
     }
-    if ((room.phase === 'vip' || room.phase === 'finale') && !p.trainShown && explorer.onTrain) {
+    // Деда Мороза может не быть: если ведущая не включала «Поезд», финал идёт без поезда и печатей
+    const santa = !!room.santaCame;
+    if ((room.phase === 'vip' || (room.phase === 'finale' && santa)) && !p.trainShown && explorer.onTrain) {
       whenIdle(() => explorer.onTrain());
     }
     if (room.phase === 'finale' && !p.endingShown) {
       p.endingShown = true;
-      // ждём последнее слово Деда Мороза до 20 секунд, потом играем концовку
+      // с Дедом Морозом ждём его последнее слово до 20 секунд; без него Звезду просто возвращают на ёлку
       whenIdle(async () => {
-        for (let i = 0; i < 40 && !state.world.finale; i++) await wait(500);
-        await explorer.play(endingScene(state, state.world.finale));
+        if (santa) for (let i = 0; i < 40 && !state.world.finale; i++) await wait(500);
+        await explorer.play(endingScene(state, santa ? state.world.finale : { choice: 'return' }));
         save();
       });
     }
