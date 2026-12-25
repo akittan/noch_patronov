@@ -94,12 +94,20 @@ function renderPhase() {
   document.querySelectorAll('#phases button').forEach(b => b.classList.toggle('on', b.dataset.phase === (S.room.phase || 'lobby')));
   const open = !!S.room.open;
   $('#openEntry').textContent = open ? 'Вход открыт' : 'Открыть вход';
+  $('#boxesToggle').textContent = S.room.boxes === false ? 'Упаковочный стол у гостей: скрыт' : 'Упаковочный стол у гостей: виден';
+  $('#boxesToggle').classList.toggle('ghost', S.room.boxes === false);
   $('#openEntry').classList.toggle('ghost', !open);
   $('#entryHint').innerHTML = open
     ? `Гости заходят сами по ссылке <a href="${gameLink}" target="_blank">${esc(gameLink)}</a>: ник, роль и «Войти в зал». Без кодов и паролей. Карточка гостя появляется здесь сразу.`
     : 'Вход по ссылке закрыт. Нажми «Открыть вход» наверху, и гости смогут зайти сами по общей ссылке.';
 }
 const gameLink = `${location.origin}${location.pathname.replace(/director\.html$/, '')}`;
+$('#boxesToggle').onclick = async () => {
+  if (!room) return toast('Сначала создай комнату.');
+  const hide = S.room.boxes !== false;
+  await updateDoc(roomRef(room), { boxes: !hide });
+  toast(hide ? 'Гости больше не видят упаковочный стол.' : 'Гости снова видят упаковочный стол.');
+};
 $('#openEntry').onclick = async () => {
   if (!room) return toast('Сначала создай комнату.');
   if (S.room.open) {

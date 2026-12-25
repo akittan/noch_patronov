@@ -185,6 +185,8 @@ export function connectLive({ seat, state, cinema, explorer }) {
   seat.watchRoom(room => {
     state.world.phase = room.phase;
     state.world.moleOpen = room.moleOpen || 0;
+    // ведущая может спрятать упаковочный стол, если коробок на шоу не будет
+    if (explorer.el.boxes) explorer.el.boxes.hidden = room.boxes === false;
     // конверты Афер: у всех одновременно, у опоздавших сразу после входа
     if (room.moleOpen && p.envelopeRound !== room.moleOpen && p.envelopeQueued !== room.moleOpen && room.phase !== 'closed') {
       p.envelopeQueued = room.moleOpen;
