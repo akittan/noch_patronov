@@ -135,7 +135,10 @@ const roleSel = bill.querySelector('#role');
 const you = bill.querySelector('.cast .you');
 const preview = bill.querySelector('.preview-only');
 goBtn.addEventListener('click', goFullscreen, true);
-roleSel.innerHTML = ROLE_ORDER.map(k => `<option value="${k}">${ROLES[k].title}</option>`).join('');
+// Одна роль на всех (решение aki 26.12): гость вводит только ник. Прочие роли остались в коде
+// и открываются только для репетиций по ?preview&role=...
+const ONE_ROLE = 'taxi';
+roleSel.innerHTML = (params.has('preview') && params.get('role') ? ROLE_ORDER : [ONE_ROLE]).map(k => `<option value="${k}">${ROLES[k].title}</option>`).join('');
 const urlCode = params.get('t') || params.get('code');
 if (urlCode) codeIn.value = urlCode;
 // Вход без кода: ник и роль прямо на афише. Если ведущая открыла вход, гость садится в общую комнату
@@ -153,7 +156,6 @@ async function checkLive() {
   try {
     const net = await import('./net.js');
     live = await net.openRoom(params.get('room'));
-    if (live && !live.mine) net.watchTaken(live.room, list => markTaken(list));
   } catch (e) { console.warn(e); live = null; }
   goBtn.disabled = false;
   if (!live) {
@@ -166,24 +168,12 @@ async function checkLive() {
     preview.hidden = true;
     you.textContent = `${live.mine.name}, ${ROLE_TITLES[live.mine.roleId] || ''}`;
     msg.textContent = 'С возвращением! Игра продолжится с того места, где ты остановился.';
-  } else msg.textContent = 'Впиши свой ник, выбери роль и входи.';
-}
-function markTaken(list) {
-  const taken = Object.fromEntries(list.filter(p => p.kind !== 'santa' && p.roleId && p.code !== live?.uid).map(p => [p.roleId, p.name]));
-  for (const o of roleSel.options) {
-    o.disabled = !!taken[o.value];
-    o.textContent = taken[o.value] ? `${ROLE_TITLES[o.value]} (занято: ${taken[o.value]})` : ROLE_TITLES[o.value];
-  }
-  if (roleSel.selectedOptions[0]?.disabled) {
-    const free = [...roleSel.options].find(o => !o.disabled);
-    if (free) roleSel.value = free.value;
-  }
+  } else msg.textContent = 'Впиши свой ник и входи.';
 }
 async function joinLive() {
   audio.unlock();
   const name = bill.querySelector('#name').value.trim();
   if (!live.mine && !name) { msg.textContent = 'Впиши свой ник: так тебя увидят ведущая и другие гости.'; return; }
-  if (!live.mine && roleSel.selectedOptions[0]?.disabled) { msg.textContent = 'Эту роль уже взяли. Выбери другую.'; return; }
   goBtn.disabled = true;
   msg.textContent = 'Занимаю место в зале…';
   try {

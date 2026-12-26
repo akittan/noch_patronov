@@ -89,8 +89,67 @@ function watchRoom(id) {
   unsub.push(onSnapshot(query(col(id, 'events'), orderBy('at', 'desc'), limit(400)), s => { S.events = s.docs.map(d => ({ id: d.id, ...d.data() })); renderFeed(); renderCards(); renderMole(); }));
 }
 
+// ── план вечера: что нажать сейчас, что увидят гости, что дальше ──
+const PHASE_NAMES = { lobby: 'гости в фойе', play: 'идёт игра', vip: 'поезд', finale: 'игра окончена, у гостей концовки', closed: 'занавес' };
+const PHASE_ORDER = ['lobby', 'play', 'vip', 'finale', 'closed'];
+const atLeast = ph => PHASE_ORDER.indexOf(S.room.phase || 'lobby') >= PHASE_ORDER.indexOf(ph);
+const setPhase = async ph => {
+  if (!room) return toast('Сначала создай комнату.');
+  await updateDoc(roomRef(room), { phase: ph, phaseAt: serverTimestamp() });
+  toast(`Сейчас: ${PHASE_NAMES[ph]}.`);
+};
+const PACK_TEXT = 'Четыре минуты до занавеса! Нажми «упаковать коробки» внизу экрана и отправь две коробки другим гостям: подарок или проклятие на матч 2.';
+const PLAN = [
+  { t: '18:30', title: 'Создать комнату и открыть вход', press: 'сначала «Создать комнату», потом «Открыть вход»',
+    guests: () => `открывают общую ссылку, вписывают ник и ждут в фойе. Их карточки появятся ниже, в «Труппе». Сейчас в зале: ${guests().length}.`,
+    done: () => !!room && !!S.room.open,
+    btns: [['Создать комнату', () => $('#newRoom').click(), () => !!room], ['Открыть вход', () => !S.room.open && $('#openEntry').click(), () => !!S.room.open]] },
+  { t: '18:40', title: 'Начать игру', press: 'когда все гости в зале',
+    guests: () => 'начинается сказочное вступление, потом отель «Полночь». Ищут осколки Звезды около 15 минут.',
+    done: () => atLeast('play'), btns: [['Начать игру', () => setPhase('play')]] },
+  { t: '18:50', title: 'Выбрать крота и раздать конверты', press: '«Выбрать крота»: гость и задание, потом «Раздать конверты»',
+    guests: () => 'каждому приходит конверт от Афер. Задание лежит только в конверте крота, у остальных пусто. Кто крот, видишь только ты.',
+    note: () => S.mole ? `Крот: ${S.mole.name}. Задание: «${S.mole.task}»` : '',
+    done: () => (S.room.moleOpen || 0) > 0,
+    btns: [['Выбрать крота', () => MOLE.pick(), () => !!S.mole], ['Раздать конверты', () => MOLE.envelopes(), () => (S.room.moleOpen || 0) > 0]] },
+  { t: '18:51', title: 'Напомнить про коробки', press: 'одна кнопка',
+    guests: () => 'приходит телеграмма «упакуйте коробки». Гости жмут «упаковать коробки» внизу экрана и отправляют по две коробки друг другу.',
+    note: () => { const n = Object.keys(S.boxes).length; return n ? `Упаковано коробок: ${n}` : ''; },
+    done: () => !!S.room.packReminded,
+    btns: [['Напомнить', async () => { if (!room) return; await broadcast({ kind: 'pack', head: 'УПАКОВОЧНЫЙ СТОЛ', text: PACK_TEXT }); await updateDoc(roomRef(room), { packReminded: true }); toast('Напоминание ушло всем гостям.'); }]] },
+  { t: '18:55', title: 'Закончить игру', press: 'по сценарию: «Занавес, собрано N осколков»',
+    guests: () => 'у всех концовка: Звезду возвращают на ёлку, каждый видит свой итог. Вкладку с игрой не закрывают.',
+    done: () => atLeast('finale'), btns: [['Закончить игру', () => setPhase('finale')]] },
+  { t: '19:55', title: 'Раскрыть крота', press: 'после голосования «Кто крот?». Если не поймали, в 20:45 в Книге непослушных',
+    guests: () => 'у всех гостей и на экране эфира появляются имя крота и его задание.',
+    done: () => !!S.room.moleRevealed, btns: [['Раскрыть крота', () => MOLE.reveal()]] },
+  { t: '19:57', title: 'Распаковка коробок', press: 'у каждой коробки «Открыть», потом «угадал» или «не угадал»',
+    guests: () => 'коробка открывается у гостя и на экране эфира. Чат угадывает, кто её прислал.',
+    note: () => { const all = Object.values(S.boxes); return all.length ? `Открыто ${all.filter(b => b.opened).length} из ${all.length}` : 'Коробок пока нет: их упаковывают гости в игре.'; },
+    done: () => { const all = Object.values(S.boxes); return all.length > 0 && all.every(b => b.opened); },
+    btns: [['К коробкам ↓', () => $('#boxes').scrollIntoView({ behavior: 'smooth', block: 'center' })]] },
+  { t: '21:00', title: 'Занавес', press: 'в самом конце',
+    guests: () => 'игра у всех закрывается табличкой «Представление окончено».',
+    done: () => atLeast('closed'), btns: [['Занавес', () => setPhase('closed')]] },
+];
+function renderPlan() {
+  const now = PLAN.findIndex(st => !st.done());
+  $('#plan').innerHTML = PLAN.map((st, i) => `<li class="step${st.done() ? ' done' : ''}${i === now ? ' now' : ''}">
+      <time>${st.t}</time>
+      <div><b>${esc(st.title)}</b><div class="press">${esc(st.press)}</div>${st.note?.() ? `<span class="note">${esc(st.note())}</span>` : ''}</div>
+      <div class="guests">${esc(st.guests())}</div>
+      <div class="btns">${st.btns.map(([label, , ok], k) => `<button class="plate small${(ok ? ok() : st.done()) ? ' ghost' : ''}" data-step="${i}" data-k="${k}">${esc(label)}</button>`).join('')}</div>
+    </li>`).join('');
+  $('#nowPhase').textContent = room ? `Сейчас: ${PHASE_NAMES[S.room.phase || 'lobby']}` : 'Комната не выбрана';
+}
+$('#plan').onclick = e => {
+  const b = e.target.closest('button[data-step]');
+  if (b) PLAN[b.dataset.step].btns[b.dataset.k][1]();
+};
+
 // ── фаза ──
 function renderPhase() {
+  renderPlan();
   document.querySelectorAll('#phases button').forEach(b => b.classList.toggle('on', b.dataset.phase === (S.room.phase || 'lobby')));
   const open = !!S.room.open;
   $('#openEntry').textContent = open ? 'Вход открыт' : 'Открыть вход';
@@ -98,8 +157,8 @@ function renderPhase() {
   $('#boxesToggle').classList.toggle('ghost', S.room.boxes === false);
   $('#openEntry').classList.toggle('ghost', !open);
   $('#entryHint').innerHTML = open
-    ? `Гости заходят сами по ссылке <a href="${gameLink}" target="_blank">${esc(gameLink)}</a>: ник, роль и «Войти в зал». Без кодов и паролей. Карточка гостя появляется здесь сразу.`
-    : 'Вход по ссылке закрыт. Нажми «Открыть вход» наверху, и гости смогут зайти сами по общей ссылке.';
+    ? `Гости заходят сами по ссылке <a href="${gameLink}" target="_blank">${esc(gameLink)}</a>: ник и «Войти в зал». Без кодов и паролей. Карточка гостя появляется здесь сразу.`
+    : 'Вход по ссылке закрыт. Нажми «Открыть вход» в плане вечера, и гости смогут зайти сами по общей ссылке.';
 }
 const gameLink = `${location.origin}${location.pathname.replace(/director\.html$/, '')}`;
 $('#boxesToggle').onclick = async () => {
@@ -134,6 +193,7 @@ function lastAction(code) {
 }
 
 function renderCards() {
+  renderPlan();
   const codes = Object.keys(S.players).sort((a, b) => (S.players[a].kind === 'santa') - (S.players[b].kind === 'santa') || (S.players[a].name || '').localeCompare(S.players[b].name || ''));
   $('#troupeCount').textContent = codes.length ? `· ${codes.length}` : '';
   const now = Date.now();
@@ -437,6 +497,7 @@ addEventListener('unhandledrejection', e => { console.error(e.reason); toast('С
 // ── крот Афер ──
 const guests = () => Object.entries(S.players).filter(([, p]) => p.kind !== 'santa');
 function renderMole() {
+  renderPlan();
   const m = S.mole, round = S.room.moleOpen || 0;
   $('#mole').innerHTML = (m
     ? `<div class="claim"><b>${esc(m.name)}</b><em>крот · задание: ${esc(m.task)}</em></div>`
@@ -448,7 +509,7 @@ const MOLE = {
     // кандидаты: сначала те, кто пошёл на сделку с Афер, потом по доверию
     const list = guests().map(([c, p]) => ({ c, name: p.name, st: p.state?.player || {} }))
       .sort((a, b) => (b.st.blessing === 'deal') - (a.st.blessing === 'deal') || (b.st.aferTrust || 0) - (a.st.aferTrust || 0));
-    if (!list.length) return toast('Сначала выдайте гостям коды.');
+    if (!list.length) return toast('В зале пока нет гостей.');
     sheet(`<h2>Назначить крота</h2><p>Афер выбирает того, кто ей ближе всех. Подсказка отсортирована: сделка с ангелом, потом доверие.</p>
       <select class="who">${list.map(x => `<option value="${x.c}">${esc(x.name)}${x.st.blessing === 'deal' ? ' · сделка с Афер' : ''} · доверие ${x.st.aferTrust || 0}</option>`).join('')}</select>
       <div class="presets">${MOLE_TASKS.map(t => `<button class="chip">${esc(t)}</button>`).join('')}</div>
@@ -477,6 +538,7 @@ const MOLE = {
       <div class="row"><button class="plate ok">Раскрыть</button></div>`, root => {
       root.querySelector('.ok').onclick = async () => {
         await broadcast({ kind: 'mole_reveal', name, task, head: 'КРОТ РАСКРЫТ', text: `Крот Афер Гопо: ${name}. Тайное задание было: «${task}»` });
+        await updateDoc(roomRef(room), { moleRevealed: true });
         closeSheet(); toast(`Крот раскрыт: ${name}.`);
       };
     });
@@ -501,6 +563,7 @@ const MOLE = {
 
 // ── коробки ──
 function renderBoxes() {
+  renderPlan();
   const byTo = {};
   for (const [id, b] of Object.entries(S.boxes)) (byTo[b.to] ||= []).push([id, b]);
   const rows = guests().map(([code, p]) => {

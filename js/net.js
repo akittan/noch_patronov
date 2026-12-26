@@ -61,11 +61,6 @@ export async function openRoom(roomParam) {
   return { room, data: r.data(), mine: me?.exists() ? me.data() : null };
 }
 
-// кто какую роль уже взял: витрины игроков открытой комнаты
-export function watchTaken(room, cb) {
-  return onSnapshot(col(room, 'public'), snap => cb(snap.docs.map(d => ({ code: d.id, ...d.data() }))), () => {});
-}
-
 // Место игрока в комнате: вход по коду или по общей ссылке, сохранения, журнал, почта, секреты.
 export class Seat {
   constructor(code) {
