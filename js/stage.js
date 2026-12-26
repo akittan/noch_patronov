@@ -136,6 +136,7 @@ async function start() {
         pop('box', ev);
         break;
       }
+      case 'mole_reveal': say(`Крот раскрыт: ${ev.name}`, 'red'); pop('unmask', ev); break;
       case 'box_reveal':
         say(ev.guessed ? `Чат ${ev.toName} угадал: прислал(а) ${ev.fromName}` : `Чат ${ev.toName} не угадал отправителя`, ev.guessed ? 'gold' : '');
         reveal(ev);
@@ -155,7 +156,7 @@ async function next() {
   while (q.length) {
     const [kind, d] = q.shift();
     const el = $('#pop');
-    const hold = { box: 0, mole: 9000, train: 8000, stamp: 7000, news: 9000, tele: 7000 }[kind];
+    const hold = { box: 0, unmask: 14000, mole: 9000, train: 8000, stamp: 7000, news: 9000, tele: 7000 }[kind];
     el.className = 'air-pop on ' + kind;
     el.innerHTML = render(kind, d);
     if (kind === 'box') { await boxShow(el, d); continue; }
@@ -166,6 +167,7 @@ async function next() {
   showing = false;
 }
 function render(kind, d) {
+  if (kind === 'unmask') return `<div class="pp-card"><small>Афер Гопо снимает маску</small><b>Крот: ${esc(d.name)}</b><p>Тайное задание: «${esc(d.task)}»</p></div>`;
   if (kind === 'mole') return `<div class="pp-card"><small>Афер Гопо</small><b>Конверты розданы</b><p>Каждый гость получил конверт. В одном из них тайное задание на первый матч. Среди нас крот.</p></div>`;
   if (kind === 'train') return `<div class="pp-card"><small>Депо «Северъ»</small><b>Поезд прибыл</b><p>Дед Мороз вышел на перрон. Сейчас он решит, кто получит подарок, а кто уголь.</p></div>`;
   if (kind === 'stamp') return `<div class="pp-card"><small>Печать Деда Мороза</small><b>${esc(d.name)}</b><div class="pp-seal">${esc(d.stamp)}</div>${d.note ? `<p>«${esc(d.note)}»</p>` : ''}</div>`;

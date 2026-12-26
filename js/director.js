@@ -61,8 +61,8 @@ async function loadRooms(select) {
   if (sel.value) watchRoom(sel.value);
 }
 $('#room').onchange = e => watchRoom(e.target.value);
-$('#newRoom').onclick = () => sheet(`<h2>Новая комната</h2><p>Комната — это отдельный мир: свои гости, свои секреты, своя хроника. Для прогона сделай «Репетицию», для эфира — «Эфир 27 декабря».</p>
-  <input class="t" placeholder="название" value="Эфир 27 декабря"><div class="row"><button class="plate ok">Создать</button></div>`, root => {
+$('#newRoom').onclick = () => sheet(`<h2>Новая комната</h2><p>Комната — это отдельный мир: свои гости, свои секреты, своя хроника. Для прогона сделай «Репетицию», для эфира — «Эфир 28 декабря».</p>
+  <input class="t" placeholder="название" value="Эфир 28 декабря"><div class="row"><button class="plate ok">Создать</button></div>`, root => {
   root.querySelector('.ok').onclick = async () => {
     const id = 'r' + Date.now().toString(36);
     await setDoc(roomRef(id), { title: root.querySelector('.t').value.trim() || 'Комната', phase: 'lobby', createdAt: serverTimestamp() });
@@ -468,6 +468,18 @@ const MOLE = {
     if (!S.mole) return toast('Сначала назначьте крота.');
     await updateDoc(roomRef(room), { moleOpen: (S.room.moleOpen || 0) + 1 });
     toast('Конверты летят ко всем гостям.');
+  },
+  // раскрытие крота: раньше это делал Дед Мороз, теперь ведущая сама, одной кнопкой
+  reveal: () => {
+    if (!S.mole) return toast('Крот ещё не назначен.');
+    const name = S.mole.name || '', task = S.mole.task || '';
+    sheet(`<h2>Раскрыть крота</h2><p>Все гости и экран эфира увидят: крот Афер — <b>${esc(name)}</b>.</p><p>Задание: «${esc(task)}»</p>
+      <div class="row"><button class="plate ok">Раскрыть</button></div>`, root => {
+      root.querySelector('.ok').onclick = async () => {
+        await broadcast({ kind: 'mole_reveal', name, task, head: 'КРОТ РАСКРЫТ', text: `Крот Афер Гопо: ${name}. Тайное задание было: «${task}»` });
+        closeSheet(); toast(`Крот раскрыт: ${name}.`);
+      };
+    });
   },
   hint: () => {
     if (!S.mole) return toast('Крот ещё не назначен.');

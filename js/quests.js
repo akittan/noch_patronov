@@ -400,7 +400,7 @@ export const questScenes = {
     ...AFER_OUT,
     { label: 'print', type: 'sfx', name: 'stamp' },
     { type: 'call', fn: c => { const p = c.state.player; p.q.np = `<p class="np-head">${esc(p.headline)}</p><p class="note">Репортаж: ${esc(p.name)}</p>`; return c.onHeadline?.(p.headline); } },
-    { type: 'paper', html: '<h2>Ночной вѣстникъ</h2><p class="sub">экстренный выпуск · 27 декабря</p><div class="ledger">{player.q.np}</div>' },
+    { type: 'paper', html: '<h2>Ночной вѣстникъ</h2><p class="sub">экстренный выпуск · 28 декабря</p><div class="ledger">{player.q.np}</div>' },
     { type: 'narr', text: 'Мальчишки-голуби разносят свежий номер по всему городу. В гонорар редакция кладёт тебе осколок, найденный в типографской краске.' },
     { type: 'shard', why: 'гонорар «Вестника»' },
     { type: 'give', item: 'Первая полоса' },
