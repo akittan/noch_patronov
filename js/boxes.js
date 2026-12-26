@@ -1,25 +1,22 @@
 // Упаковочный стол и распаковка. Каждый гость пакует две коробки соперникам: подарок или проклятие на матч 2.
-// Что можно положить, зависит от того, как игрок провёл ночь. Отправителя знает только ведущая.
+// Все проклятия и подарки доступны сразу и равны по силе, выполняются на честном слове. Отправителя знает только ведущая.
 import { esc } from './cinema.js';
-import { ROLES } from './roles.js';
 
 export const CURSES = {
-  nomap: { name: 'Без карты', text: 'Первые 5 минут матча без миникарты.' },
   shout: { name: 'Клич', text: 'После каждого своего убийства кричать в войс «Аферисты!».' },
-  hero: { name: 'Чужой выбор', text: 'Героя на матч 2 выбирает чат отправителя.', when: p => (p.dark || 0) >= 2, lock: 'нужно 2 угля за ночь' },
-  branch: { name: 'Одна ветка', text: 'Покупать предметы только одной ветки: оружие, живучесть или дух.', when: p => p.pawnDone || p.debt, lock: 'нужна сделка в ломбарде' },
-  follow: { name: 'Хвост', text: 'Весь матч ходить хвостом за одним союзником.', when: p => p.roofPass, lock: 'нужно пройти часового на крыше' },
-  // личные: только у своей роли и только после закрытого личного дела
-  trick: { role: 'magician', name: 'Фокус с исчезновением', text: 'Первые 10 минут матча ультимейт «исчез»: пользоваться нельзя.', when: p => p.questDone, lock: 'закрой личное дело' },
-  live: { role: 'reporter', name: 'Прямой репортаж', text: 'Весь матч комментировать свои действия голосом спортивного комментатора.', when: p => p.questDone, lock: 'закрой личное дело' },
-  rights: { role: 'excop', name: 'Право хранить молчание', text: 'После каждой смерти зачитать в войс: «Я имею право хранить молчание…» до конца фразы.', when: p => p.questDone, lock: 'закрой личное дело' },
+  hero: { name: 'Чужой выбор', text: 'Героя на матч 2 выбирает чат отправителя.' },
+  branch: { name: 'Одна ветка', text: 'Весь матч покупать предметы только одной ветки: оружие, живучесть или дух.' },
+  follow: { name: 'Хвост', text: 'Весь матч ходить хвостом за одним союзником.' },
+  whisper: { name: 'Шёпот', text: 'Первые 5 минут матча говорить в войсе только шёпотом.' },
+  polite: { name: 'Вежливость', text: 'После каждой своей смерти сделать комплимент убийце.' },
 };
 export const GIFTS = {
-  immunity: { name: 'Иммунитет', text: 'Снять с себя одно проклятие.' },
-  pass: { name: 'Передай дальше', text: 'Передать своё проклятие другому гостю.', when: p => (p.light || 0) >= 2, lock: 'нужно 2 света за ночь' },
-  cancel: { name: 'Отмена', text: 'Один раз отменить чужой подарок.', when: p => p.knowsTruth || p.pigeonPaid, lock: 'нужно купить слух у голубя или узнать правду' },
-  taxi: { role: 'taxi', name: 'Такси до линии', text: 'Один раз за матч позвать союзника к себе на линию, и он обязан приехать.', when: p => p.questDone, lock: 'закрой личное дело' },
-  patron: { role: 'courier', name: 'Посылка Патрона', text: 'Снять с себя сразу два проклятия.', when: p => p.questDone, lock: 'закрой личное дело' },
+  fan: { name: 'Фан-клуб', text: 'Каждый гость, которого ты убил, обязан тебя похвалить.' },
+  pick: { name: 'Твой выбор', text: 'Ты выбираешь героя на матч 2 любому сопернику.' },
+  rich: { name: 'Богач', text: 'Весь матч гости из твоей команды не трогают нейтральных крипов на твоей линии: они твои.' },
+  guard: { name: 'Телохранитель', text: 'Один гость из твоей команды весь матч ходит за тобой и защищает.' },
+  truce: { name: 'Перемирие', text: 'Первые 5 минут матча гости-соперники не нападают на тебя первыми.' },
+  mirror: { name: 'Зеркало', text: 'Отдай своё проклятие любому гостю. Если проклятия нет, наложи на любого гостя «Клич».' },
 };
 export const BOX_CONTENT = { ...Object.fromEntries(Object.entries(CURSES).map(([k, v]) => [k, { ...v, kind: 'curse' }])), ...Object.fromEntries(Object.entries(GIFTS).map(([k, v]) => [k, { ...v, kind: 'gift' }])) };
 
@@ -40,15 +37,11 @@ export function createBoxes(seat, state) {
       const table = root.querySelector('.bx-table');
       if (!rivals.length) { table.innerHTML = '<p>Соперники ещё не вошли в зал. Загляни сюда чуть позже.</p>'; return; }
       const mine = await seat.myBoxes();
-      const opt = (k, v) => {
-        if (v.role && v.role !== p.roleId) return '';
-        const ok = !v.when || v.when(p);
-        return `<option value="${k}" ${ok ? '' : 'disabled'}>${esc(v.name)}${ok ? '' : ` (${esc(v.lock)})`}</option>`;
-      };
+      const opt = (k, v) => `<option value="${k}">${esc(v.name)}</option>`;
       table.innerHTML = [1, 2].map(n => {
         const b = mine[n];
         return `<div class="bx-card" data-n="${n}">${BOX_SVG()}<b>Коробка ${n === 1 ? 'I' : 'II'}</b>
-          <label>кому<select class="to">${rivals.map(([c, r]) => `<option value="${c}" ${b?.to === c ? 'selected' : ''}>${esc(r.name)}, ${esc(ROLES[r.roleId]?.title || '')}</option>`).join('')}</select></label>
+          <label>кому<select class="to">${rivals.map(([c, r]) => `<option value="${c}" ${b?.to === c ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>
           <label>что внутри<select class="what">
             <optgroup label="Проклятия">${Object.entries(CURSES).map(([k, v]) => opt(k, v)).join('')}</optgroup>
             <optgroup label="Подарки">${Object.entries(GIFTS).map(([k, v]) => opt(k, v)).join('')}</optgroup></select></label>
@@ -67,7 +60,7 @@ export function createBoxes(seat, state) {
           e.stopPropagation();
           const st = card.querySelector('.status');
           const to = card.querySelector('.to').value, content = what.value;
-          if (!BOX_CONTENT[content] || (BOX_CONTENT[content].when && !BOX_CONTENT[content].when(p))) { st.textContent = 'Это ещё не открыто.'; return; }
+          if (!BOX_CONTENT[content]) { st.textContent = 'Выбери, что положить.'; return; }
           st.textContent = 'Перевязываю лентой…';
           try {
             await seat.packBox(n, { to, content, note: card.querySelector('.note').value.trim() });

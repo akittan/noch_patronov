@@ -8,7 +8,7 @@ import { ROLES, ROLE_ORDER } from './roles.js';
 import { ITEMS, itemIcon } from './items.js';
 import { LOCATIONS, SCENES, SCENE_NAMES, SECRETS, INBOX_NAMES, TRIAL_NAMES } from './world.js';
 import { MOLE_TASKS } from './scenes/mole.js';
-import { BOX_CONTENT, CURSES } from './boxes.js';
+import { BOX_CONTENT, CURSES, GIFTS } from './boxes.js';
 import { QUESTS } from './quests.js';
 
 const $ = s => document.querySelector(s);
@@ -600,7 +600,8 @@ document.querySelector('[data-boxlever="afer"]').onclick = async () => {
   for (const [code, p] of lonely) {
     const st = p.state?.player || {};
     const curse = (st.dark || 0) > (st.light || 0) || st.blessing === 'none' || st.blessing === 'sold';
-    const content = curse ? Object.keys(CURSES)[Math.floor(Math.random() * 2)] : 'immunity';
+    const pool = Object.keys(curse ? CURSES : GIFTS);
+    const content = pool[Math.floor(Math.random() * pool.length)];
     await setDoc(rdoc(room, 'boxes', `afer_${code}`), { from: 'afer', fromName: 'Афер Гопо', to: code, content, note: curse ? 'Ангел всё видел.' : 'От ангела. Без подвоха. Почти.', at: serverTimestamp() });
   }
   toast(`Афер дослала коробки: ${lonely.map(([, p]) => p.name).join(', ')}.`);
