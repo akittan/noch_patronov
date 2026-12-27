@@ -134,17 +134,6 @@ function floorsIn(at: Vector, lanes: number): number[] {
   return floors
 }
 
-/** acrossField names a point by its depth toward a base and its side offset. */
-export function acrossField(deep: number, across: number): Vector | undefined {
-  if (field === undefined) return undefined
-  const { middle, toward, half } = field
-  return {
-    x: middle.x + toward.x * deep * half - toward.y * across,
-    y: middle.y + toward.y * deep * half + toward.x * across,
-    z: lanesAt,
-  }
-}
-
 /** savedSpot reads the spot an earlier /center saved. */
 function savedSpot(): Vector | undefined {
   const [x, y, z] = (readFile(centerFile) ?? '').trim().split(/\s+/).map(Number)

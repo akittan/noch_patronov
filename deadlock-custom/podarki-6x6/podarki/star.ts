@@ -1,9 +1,8 @@
 // star runs the hunt for the Star. It waits in the middle of the map until a
 // hero walks up to it. Its carrier earns souls, and their team earns seconds,
-// but only in the middle of the map. Killing the carrier takes the Star, and
-// carrying it home sends it back to the middle.
+// but only in a circle round the middle. Killing the carrier takes the Star,
+// and leaving the circle for long or riding a zipline sends it back.
 import {
-  Buttons,
   log,
   modifierState,
   onKill,
@@ -14,35 +13,23 @@ import {
 import { forgetBeacon, hideBeacon, showBeacon } from './beacon'
 import { dropBorder, forgetBorder, raiseBorder, tickBorder } from './border'
 import { setBurden } from './effects'
-import { depth, starSpot, survey } from './field'
+import { starSpot, survey } from './field'
 import { want } from './holds'
 import { forgetOutline, outline } from './outline'
 
-/** middleDepth is the part of each half that counts as the middle. */
-const middleDepth = 0.4
+/**
+ * zoneRadius is how far from the Star's spot it still pays. The golden circle
+ * on the ground shows it, and /zone changes it for the match.
+ */
+let zoneRadius = 2500
 
-/** baseDepth is where a base begins. */
-const baseDepth = 0.7
-
-/** outsideSeconds is how long the Star may stay out of the middle. */
-const outsideSeconds = 30
-
-/** baseSeconds is how long it may stay at a base. */
-const baseSeconds = 10
+/** outsideSeconds is how long the Star may stay out of the circle. */
+const outsideSeconds = 10
 
 /**
  * carrierTakes multiplies the damage the carrier takes; 1.2 is 20% more.
  */
 const carrierTakes = 1.2
-
-/**
- * zipSeconds is how long one carrier may ride ziplines in all. It lets a hero
- * who won the Star on a zipline jump off.
- */
-const zipSeconds = 3
-
-/** jumpEvery is the seconds between the jumps that take them off it. */
-const jumpEvery = 0.25
 
 /** soulsPerStep is what the carrier earns for each stepSeconds of holding. */
 const soulsPerStep = 25
@@ -54,12 +41,11 @@ const reachHeight = 400
 
 /**
  * carrierStates make the carrier visible to enemies and keep them from
- * simply running away: no sprint and no ziplines.
+ * simply running away: no sprint.
  */
 const carrierStates = [
   'MODIFIER_STATE_VISIBLE_TO_ENEMY',
   'MODIFIER_STATE_SPRINT_DISABLED',
-  'MODIFIER_STATE_ZIPLINE_DISABLED',
 ]
 
 /** enemyGlow is the game's own outline, for when the golden one is refused. */
@@ -81,12 +67,10 @@ let carrier: number | undefined
 /** deadFor is how long the carrier has been dead with no killer reported. */
 let deadFor = 0
 let outside = 0
-let inBase = 0
 let earned = 0
-let zipped = 0
 
-/** warned is true while the carrier's screen shows a countdown. */
-let warned = false
+/** counting is the countdown second the carrier's screen shows now. */
+let counting: number | undefined
 let nextNews = 60
 
 function everyone(text: string): void {
@@ -136,10 +120,8 @@ function settle(slot: number | undefined): void {
   carrier = slot
   deadFor = 0
   outside = 0
-  inBase = 0
   earned = 0
-  zipped = 0
-  warned = false
+  counting = undefined
   setBurden(undefined)
   if (slot === undefined) {
     want('star', new Map())
@@ -165,7 +147,7 @@ function take(who: Connection): void {
   }
   announce((each) =>
     each.player.slot === who.player.slot
-      ? ['Звезда у тебя!', 'Держись в золотых границах. С канатки сбросит, урона получаешь больше на 20%']
+      ? ['Звезда у тебя!', 'Держись в золотом круге. На канатке потеряешь её, урона получаешь больше на 20%']
       : each.player.pawn()?.team === team
         ? [`Звезда у ${who.name}`, 'Это свои, защищайте']
         : [`Звезда у ${who.name}`, 'Убей и забери'],
@@ -176,7 +158,6 @@ function take(who: Connection): void {
 export function startStar(): boolean {
   if (!survey() && starSpot() === undefined) return false
   paused = false
-  raiseBorder(middleDepth)
   if (left !== undefined) return true
   left = roundSeconds
   nextNews = 60
@@ -203,6 +184,11 @@ export function setRound(minutes: number): void {
   const seconds = minutes * 60
   if (left !== undefined) left = Math.max(1, left + seconds - roundSeconds)
   roundSeconds = seconds
+}
+
+/** setZone changes the circle's radius. The next frame draws it again. */
+export function setZone(radius: number): void {
+  zoneRadius = radius
 }
 
 /** resetStar forgets the hunt when a new map loads. */
@@ -246,6 +232,8 @@ function finish(): void {
 /** tickStar moves the hunt on by dt seconds. */
 export function tickStar(dt: number): void {
   if (left === undefined || paused) return
+  const spot = starSpot()
+  if (spot !== undefined) raiseBorder(spot, zoneRadius)
   tickBorder()
   left -= dt
   if (left <= 0) {
@@ -291,11 +279,6 @@ function waitForHero(): void {
   if (best !== undefined) take(best)
 }
 
-function warn(who: Connection, text: string): void {
-  warned = true
-  who.player.centerText(text)
-}
-
 function onZipline(entity: number): boolean {
   return modifierState(entity, 'MODIFIER_STATE_USING_ZIPLINE')
 }
@@ -315,9 +298,42 @@ function follow(dt: number): void {
     return
   }
   deadFor = 0
+  // The game lets the carrier board a zipline, so there the Star leaves.
+  if (onZipline(pawn.entity)) {
+    toMiddle('С ней нельзя ездить по канатке')
+    return
+  }
+
+  // Pay inside the circle, and count down to losing the Star outside it.
+  const spot = starSpot() ?? pawn.position
+  const inside =
+    Math.hypot(pawn.position.x - spot.x, pawn.position.y - spot.y) <=
+    zoneRadius
+  if (inside) {
+    outside = 0
+    score.set(pawn.team, (score.get(pawn.team) ?? 0) + dt)
+    earned += dt
+    if (earned >= stepSeconds) {
+      earned -= stepSeconds
+      who.player.adjustSouls(soulsPerStep)
+    }
+  } else {
+    outside += dt
+    if (outside >= outsideSeconds) {
+      toMiddle('Её слишком долго держали вне круга')
+      return
+    }
+  }
+  const remaining = inside ? undefined : Math.ceil(outsideSeconds - outside)
+  countDown(who, remaining)
+
+  // The words over the hero show the countdown too, to everyone.
   showBeacon({
     foot: pawn.position,
-    text: `★ ЗВЕЗДА ★\n${who.name}`,
+    text:
+      remaining === undefined
+        ? `★ ЗВЕЗДА ★\n${who.name}`
+        : `ВЕРНИСЬ В КРУГ: ${remaining}\n${who.name}`,
     rise: 150,
     scale: 2.5,
     beam: false,
@@ -329,55 +345,23 @@ function follow(dt: number): void {
       [pawn.entity, golden ? carrierStates : [...carrierStates, enemyGlow]],
     ]),
   )
-
   setBurden(pawn.entity, carrierTakes)
+}
 
-  // The game lets the carrier board a zipline, so jump off for them, and send
-  // the Star back if that fails.
-  if (onZipline(pawn.entity)) {
-    if (zipped === 0) log(`${who.name} rides a zipline with the star`)
-    const steps = Math.floor(zipped / jumpEvery)
-    zipped += dt
-    if (Math.floor(zipped / jumpEvery) !== steps) {
-      who.player.press(Buttons.jump)
+/** countDown shows the seconds left on the carrier's screen, once each. */
+function countDown(who: Connection, remaining: number | undefined): void {
+  if (remaining === counting) return
+  if (remaining === undefined) {
+    who.player.centerText('')
+    log(`${who.name} is back in the circle`)
+  } else {
+    if (counting === undefined) {
+      who.player.announce('Вернись в круг!', 'Иначе через 10 секунд потеряешь Звезду')
+      log(`${who.name} left the circle`)
     }
-    const ride = zipSeconds - zipped
-    if (ride <= 0) toMiddle('С ней нельзя ездить по канатке')
-    else warn(who, `Спрыгни с канатки: ${Math.ceil(ride)}`)
-    return
+    who.player.centerText(`Вернись в круг: ${remaining}`)
   }
-
-  // Pay for the middle only.
-  const deep = depth(pawn.position)
-  if (deep <= middleDepth) {
-    if (warned) {
-      who.player.centerText('')
-      log(`${who.name} is back, ${zipped.toFixed(1)} s on ziplines`)
-    }
-    warned = false
-    outside = 0
-    inBase = 0
-    score.set(pawn.team, (score.get(pawn.team) ?? 0) + dt)
-    earned += dt
-    if (earned >= stepSeconds) {
-      earned -= stepSeconds
-      who.player.adjustSouls(soulsPerStep)
-    }
-    return
-  }
-
-  // Outside it, count down to losing the Star, faster at a base.
-  outside += dt
-  const home =
-    deep >= baseDepth ||
-    modifierState(pawn.entity, 'MODIFIER_STATE_IN_FRIENDLY_BASE')
-  inBase = home ? inBase + dt : 0
-  const remaining = Math.min(
-    outsideSeconds - outside,
-    home ? baseSeconds - inBase : Infinity,
-  )
-  if (remaining <= 0) toMiddle(`${who.name} не удержал её в центре карты`)
-  else warn(who, `Вернись в центр: ${Math.ceil(remaining)}`)
+  counting = remaining
 }
 
 onKill((kill) => {

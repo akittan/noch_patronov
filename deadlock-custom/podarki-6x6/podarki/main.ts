@@ -9,6 +9,7 @@
 //   /stop               stop the gifts, the hunt and a running trouble
 //   /trouble NAME       start a trouble for everyone; without a name, list them
 //   /time MINUTES       change the hunt's length
+//   /zone RADIUS        change the size of the circle where the Star pays
 //   /center             put the Star's waiting place where you stand
 //   /every MINUTES      change the time between two hand-outs
 //   /gift NAME [CARD]   give one player a random gift, or the card named
@@ -48,6 +49,7 @@ import {
   pauseStar,
   resetStar,
   setRound,
+  setZone,
   starStatus,
   startStar,
   tickStar,
@@ -239,6 +241,16 @@ hostCommand('time', (host, args) => {
   }
   setRound(minutes)
   everyone(`Охота за Звездой длится ${minutes} мин.`)
+})
+
+hostCommand('zone', (host, args) => {
+  const radius = Number(args)
+  if (!Number.isInteger(radius) || radius < 500 || radius > 6000) {
+    host.chat('Напиши радиус круга от 500 до 6000, например: /zone 2500')
+    return
+  }
+  setZone(radius)
+  host.chat(`Радиус круга теперь ${radius}.`)
 })
 
 hostCommand('center', (host) => {
