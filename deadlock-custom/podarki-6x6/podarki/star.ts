@@ -23,7 +23,6 @@ import { dropBorder, forgetBorder, raiseBorder, tickBorder } from './border'
 import { setBurden } from './effects'
 import { depth, floorUnder, starSpot, survey } from './field'
 import { want } from './holds'
-import { forgetOutline, outline } from './outline'
 import { forgetPanels, hidePanel, showPanel } from './panel'
 
 /**
@@ -65,9 +64,9 @@ const knockRest = 0.4
 
 /**
  * carrierStates show the carrier to enemies, through walls too, and keep them
- * from simply running away: no sprint. The glow is the game's own, on top of
- * the golden outline, which a client may leave out on an enemy. Teammates see
- * each other through walls anyway.
+ * from simply running away: no sprint. The glow is the game's own, as clients
+ * do not draw one written to a hero's glow fields. Teammates see each other
+ * through walls anyway.
  */
 const carrierStates = [
   'MODIFIER_STATE_VISIBLE_TO_ENEMY',
@@ -173,7 +172,6 @@ function settle(slot: number | undefined): void {
   setBurden(undefined)
   if (slot === undefined) {
     want('star', new Map())
-    outline(undefined)
   }
 }
 
@@ -279,7 +277,6 @@ export function setZone(radius: number): void {
 export function resetStar(): void {
   forgetBeacon()
   forgetBorder()
-  forgetOutline()
   forgetPanels()
   left = undefined
   paused = false
@@ -497,7 +494,6 @@ function follow(dt: number): void {
     scale: 2.5,
     beam: false,
   })
-  outline(pawn.entity)
   want('star', new Map([[pawn.entity, carrierStates]]))
   setBurden(pawn.entity, carrierTakes)
 }
