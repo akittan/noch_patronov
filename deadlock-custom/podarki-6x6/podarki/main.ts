@@ -457,7 +457,7 @@ command('инвиз', (player) => cloak(player))
 
 hostCommand('new', (host) => {
   everyone('Загружаю новый матч, не выходите.')
-  if (!nextMatch()) host.chat('Не получилось загрузить карту заново.')
+  if (!nextMatch()) host.chat('Не получилось загрузить карту заново, нужен перезапуск сервера.')
 })
 
 function trouble(host: Player, args: string): void {
