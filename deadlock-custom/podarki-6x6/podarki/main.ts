@@ -1,15 +1,20 @@
-// Проклятые подарки: a normal 6v6 match for the end of the evening. Points won
-// in the earlier games become starting bonuses, and every few minutes of the
-// match each player gets a random gift or piece of coal.
+// Проклятые подарки: a 6v6 match for the end of the evening. Both teams hunt
+// one Star (star.ts), and the viewers' troubles (troubles.ts) hit everyone.
+// Points won in the earlier games become starting bonuses, and every few
+// minutes each player gets a random gift or piece of coal.
 //
 // The host types in the game's chat:
 //   /points NAME N      set a player's points; without words, list everyone's
-//   /go                 give the starting bonuses and start handing out gifts
-//   /stop               stop handing them out
+//   /go                 give the starting bonuses, start the gifts and the hunt
+//   /stop               stop the gifts, the hunt and a running trouble
+//   /trouble NAME       start a trouble for everyone; without a name, list them
+//   /time MINUTES       change the hunt's length
+//   /center             put the Star's waiting place where you stand
 //   /every MINUTES      change the time between two hand-outs
 //   /gift NAME [CARD]   give one player a random gift, or the card named
 //   /curse NAME [CARD]  give one player random coal, or the card named
 //   /host NAME          let another player use these commands
+// Anyone may type /star to see who has the Star and the score.
 import {
   command,
   onFrame,
@@ -23,6 +28,8 @@ import { set } from 'modlock/console'
 
 import { cards, type Card } from './cards'
 import { forget, tick } from './effects'
+import { chooseSpot, forgetField, survey } from './field'
+import { forgetHolds } from './holds'
 import { hostSteamIds } from './hosts'
 import {
   applyStats,
@@ -33,6 +40,16 @@ import {
   pointsOf,
   setPoints,
 } from './points'
+import {
+  pauseStar,
+  resetStar,
+  setRound,
+  starStatus,
+  startStar,
+  tickStar,
+} from './star'
+import { startTrouble, stopTrouble, tickTrouble } from './troubles'
+import { checkVotes, skipOldVote } from './votes'
 
 /** interval is the seconds between two hand-outs. */
 let interval = 300
@@ -53,6 +70,9 @@ const owed = new Set<string>()
 const hosts = new Set<string>(hostSteamIds)
 let now = 0
 let lastTick = 0
+
+/** lastFrame is the previous frame's game time, or undefined before one. */
+let lastFrame: number | undefined
 
 function everyone(text: string): void {
   for (const { player, bot } of players()) {
@@ -178,7 +198,7 @@ function points(host: Player, args: string): void {
 hostCommand('points', points)
 hostCommand('очки', points)
 
-hostCommand('go', () => {
+hostCommand('go', (host) => {
   started = true
   nextRound = now + interval
   warned = false
@@ -186,12 +206,46 @@ hostCommand('go', () => {
   everyone(
     `Мешок открыт! Каждые ${interval / 60} мин каждому подарок или уголь.`,
   )
+  if (!startStar()) {
+    host.chat('Не нашла центр карты. Встань в центре, напиши /center и снова /go.')
+  }
 })
 
 hostCommand('stop', () => {
   nextRound = undefined
   owed.clear()
-  everyone('Мешок закрыт.')
+  pauseStar()
+  stopTrouble()
+  everyone('Пауза: мешок закрыт, Звезда спрятана. Счёт сохранён.')
+})
+
+function trouble(host: Player, args: string): void {
+  const problem = startTrouble(args)
+  if (problem !== undefined) host.chat(problem)
+}
+hostCommand('trouble', trouble)
+hostCommand('беда', trouble)
+
+hostCommand('time', (host, args) => {
+  const minutes = Number(args)
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 60) {
+    host.chat('Напиши число минут от 1 до 60, например: /time 20')
+    return
+  }
+  setRound(minutes)
+  everyone(`Охота за Звездой длится ${minutes} мин.`)
+})
+
+hostCommand('center', (host) => {
+  const pawn = host.pawn()
+  if (pawn === undefined) return
+  chooseSpot(pawn.position)
+  host.chat('Звезда теперь ждёт здесь.')
+})
+
+command('star', (player) => {
+  const who = connectionOf(player)
+  if (who !== undefined) player.chat(starStatus(who))
 })
 
 hostCommand('every', (host, args) => {
@@ -226,16 +280,28 @@ onWorld(() => {
   nextRound = undefined
   owed.clear()
   lastTick = 0
+  lastFrame = undefined
   newMatch()
+  forgetHolds()
+  forgetField()
+  resetStar()
+  stopTrouble()
+  skipOldVote()
   forget()
   applyStats()
 })
 
 onFrame(({ timeSeconds }) => {
   now = timeSeconds
+  const dt = Math.min(0.5, Math.max(0, now - (lastFrame ?? now)))
+  lastFrame = now
+  tickStar(dt)
+  tickTrouble(dt)
   if (now - lastTick < 0.5 && now >= lastTick) return
   lastTick = now
   tick(now)
+  survey()
+  checkVotes(started && nextRound !== undefined)
   if (!started) return
 
   // Pay anyone who was dead or still choosing a hero at /go.

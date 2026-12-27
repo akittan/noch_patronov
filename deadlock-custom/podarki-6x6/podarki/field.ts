@@ -1,0 +1,106 @@
+// field finds the middle of the map and tells how deep a hero stands in one
+// team's half. It reads the two Patrons, so no map coordinates are written
+// down here.
+import {
+  entityPosition,
+  findEntities,
+  ground,
+  log,
+  readField,
+  type Vector,
+} from 'modlock'
+
+/** Field is the line between the two bases. */
+interface Field {
+  readonly middle: Vector
+  /** toward is the direction from the middle to team 3's base. */
+  readonly toward: { readonly x: number; readonly y: number }
+  /** half is the distance from the middle to either base. */
+  readonly half: number
+}
+
+let field: Field | undefined
+
+/** chosen is the spot the host picked for the Star, or undefined. */
+let chosen: Vector | undefined
+
+/** baseOf averages where one team's entities of a class stand. */
+function baseOf(className: string, team: number): Vector | undefined {
+  const sum = { x: 0, y: 0, z: 0 }
+  let count = 0
+  for (const entity of findEntities(className)) {
+    if (readField(entity, 'CBaseEntity', 'm_iTeamNum', 'uint8') !== team) {
+      continue
+    }
+    const at = entityPosition(entity)?.position
+    if (at === undefined) continue
+    sum.x += at.x
+    sum.y += at.y
+    sum.z += at.z
+    count++
+  }
+  return count === 0
+    ? undefined
+    : { x: sum.x / count, y: sum.y / count, z: sum.z / count }
+}
+
+/** survey measures the map once its bases stand, and reports success. */
+export function survey(): boolean {
+  if (field !== undefined) return true
+  for (const className of ['npc_boss_tier3', 'info_team_spawn']) {
+    const a = baseOf(className, 2)
+    const b = baseOf(className, 3)
+    if (a === undefined || b === undefined) continue
+    const length = Math.hypot(b.x - a.x, b.y - a.y)
+    if (length < 1000) continue
+    field = {
+      middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 },
+      toward: { x: (b.x - a.x) / length, y: (b.y - a.y) / length },
+      half: length / 2,
+    }
+    const at = starSpot()
+    log(
+      `field from ${className}: half ${Math.round(field.half)}, star at`,
+      at === undefined ? 'nowhere' : where(at),
+    )
+    return true
+  }
+  return false
+}
+
+/** where writes a point for the log. */
+function where({ x, y, z }: Vector): string {
+  return `${Math.round(x)} ${Math.round(y)} ${Math.round(z)}`
+}
+
+/** forgetField clears the measurements for a new map. */
+export function forgetField(): void {
+  field = undefined
+  chosen = undefined
+}
+
+export function chooseSpot(spot: Vector): void {
+  chosen = spot
+  log('star spot chosen:', where(spot))
+}
+
+/** starSpot is where the Star waits: the host's choice or the map's middle. */
+export function starSpot(): Vector | undefined {
+  if (chosen !== undefined) return chosen
+  if (field === undefined) return undefined
+  return (
+    ground(field.middle, { above: 1500, below: 3000 }) ?? field.middle
+  )
+}
+
+/**
+ * depth is how far from the middle a point lies on the way to the nearer
+ * base: 0 in the middle, 1 at a base.
+ */
+export function depth(at: Vector): number {
+  if (field === undefined) return 0
+  const along =
+    (at.x - field.middle.x) * field.toward.x +
+    (at.y - field.middle.y) * field.toward.y
+  return Math.abs(along) / field.half
+}
