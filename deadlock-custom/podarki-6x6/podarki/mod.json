@@ -1,7 +1,7 @@
 {
   "slug": "proklyatye-podarki",
   "name": "Проклятые подарки",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "language": "LANGUAGE_TYPESCRIPT",
   "gameMode": "GAME_MODE_NORMAL",
   "placement": "dedicatedOnly",
@@ -9,8 +9,8 @@
     {
       "gameId": "mod-proklyatye-podarki",
       "name": "Проклятые подарки",
-      "summary": "Обычный матч 6 на 6 с бонусами за очки и рулеткой подарков.",
-      "description": "Обычный Deadlock 6 на 6. Очки за прошлые игры превращаются в стартовые бонусы, а раз в 5 минут каждый игрок крутит рулетку: подарок или уголь.",
+      "summary": "Обычный матч 6 на 6 с бонусами за очки и случайными подарками.",
+      "description": "Обычный Deadlock 6 на 6. Очки за прошлые игры превращаются в стартовые бонусы, а раз в 5 минут каждому выпадает подарок или уголь.",
       "players": "до 12",
       "match": { "amberSize": 6, "sapphireSize": 6 }
     }

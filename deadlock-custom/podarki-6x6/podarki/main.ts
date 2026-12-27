@@ -1,14 +1,12 @@
 // Проклятые подарки: a normal 6v6 match for the end of the evening. Points won
-// in the earlier games become starting bonuses, and during the match every
-// player may spin a roulette for a gift or a piece of coal.
+// in the earlier games become starting bonuses, and every few minutes of the
+// match each player gets a random gift or piece of coal.
 //
-// Players type in the game's chat:
-//   /roll               spin the roulette, once per interval
-// The host types:
+// The host types in the game's chat:
 //   /points NAME N      set a player's points; without words, list everyone's
-//   /go                 give the starting bonuses and open the roulette
-//   /stop               close the roulette
-//   /every MINUTES      change the roulette's interval
+//   /go                 give the starting bonuses and start handing out gifts
+//   /stop               stop handing them out
+//   /every MINUTES      change the time between two hand-outs
 //   /gift NAME [CARD]   give one player a random gift, or the card named
 //   /curse NAME [CARD]  give one player random coal, or the card named
 //   /host NAME          let another player use these commands
@@ -36,23 +34,21 @@ import {
   setPoints,
 } from './points'
 
-/** interval is the seconds between one player's spins. */
+/** interval is the seconds between two hand-outs. */
 let interval = 300
 
-/** goodShare is how often the roulette gives a gift instead of coal. */
+/** goodShare is how often a player gets a gift instead of coal. */
 const goodShare = 0.65
-
-/** open is true from /go to /stop. */
-let open = false
 
 /** started is true once /go gave the starting bonuses of this match. */
 let started = false
 
-/** nextSpin is the game time each player may spin again. */
-const nextSpin = new Map<string, number>()
+/** nextRound is the game time of the next hand-out, or undefined while stopped. */
+let nextRound: number | undefined
+let warned = false
 
-/** told holds the players who heard that their roulette is ready. */
-const told = new Set<string>()
+/** owed holds players who were dead at a hand-out and get theirs on respawn. */
+const owed = new Set<string>()
 
 const hosts = new Set<string>(hostSteamIds)
 let now = 0
@@ -158,37 +154,6 @@ function payOut(who: Connection): void {
   everyone(`${who.name}, очков ${pointsOf(who)}: ${text}.`)
 }
 
-function spin(player: Player): void {
-  const who = connectionOf(player)
-  if (who === undefined) return
-  if (!open) {
-    player.chat('Рулетка пока закрыта.')
-    return
-  }
-  const wait = (nextSpin.get(keyOf(who)) ?? 0) - now
-  if (wait > 0) {
-    const seconds = Math.ceil(wait)
-    const rest = String(seconds % 60).padStart(2, '0')
-    player.chat(`Рулетка будет готова через ${Math.floor(seconds / 60)}:${rest}.`)
-    return
-  }
-  if (!alive(who)) {
-    player.chat('Сначала возродись, потом крути.')
-    return
-  }
-  const line = pull(who, Math.random() < goodShare)
-  if (line === undefined) {
-    player.chat('Сейчас не получилось, попробуй ещё раз.')
-    return
-  }
-  nextSpin.set(keyOf(who), now + interval)
-  told.delete(keyOf(who))
-  everyone(line)
-}
-
-command('roll', spin)
-command('рулетка', spin)
-
 hostCommand('gift', (host, args) => handOut(host, args, true))
 hostCommand('curse', (host, args) => handOut(host, args, false))
 
@@ -214,17 +179,19 @@ hostCommand('points', points)
 hostCommand('очки', points)
 
 hostCommand('go', () => {
-  open = true
   started = true
+  nextRound = now + interval
+  warned = false
   for (const who of players()) payOut(who)
   everyone(
-    `Рулетка открыта! Пиши в чат /roll раз в ${interval / 60} мин: подарок или уголь.`,
+    `Мешок открыт! Каждые ${interval / 60} мин каждому подарок или уголь.`,
   )
 })
 
 hostCommand('stop', () => {
-  open = false
-  everyone('Рулетка закрыта.')
+  nextRound = undefined
+  owed.clear()
+  everyone('Мешок закрыт.')
 })
 
 hostCommand('every', (host, args) => {
@@ -233,11 +200,13 @@ hostCommand('every', (host, args) => {
     host.chat('Напиши число минут от 1 до 30, например: /every 3')
     return
   }
-  // Move the waits already running to the new interval.
-  const change = minutes * 60 - interval
+  // Count the running wait from its own start.
+  if (nextRound !== undefined) {
+    nextRound = Math.max(now, nextRound + minutes * 60 - interval)
+    warned = false
+  }
   interval = minutes * 60
-  for (const [key, time] of nextSpin) nextSpin.set(key, time + change)
-  everyone(`Рулетка теперь раз в ${minutes} мин.`)
+  everyone(`Подарки и уголь теперь каждые ${minutes} мин.`)
 })
 
 hostCommand('host', (host, args) => {
@@ -253,10 +222,9 @@ onPlayerLeave(({ connection }) => forget(connection.player))
 onWorld(() => {
   // A guest who steps away on stream should not be thrown out of the match.
   set('citadel_afk_detection_enabled', false)
-  open = false
   started = false
-  nextSpin.clear()
-  told.clear()
+  nextRound = undefined
+  owed.clear()
   lastTick = 0
   newMatch()
   forget()
@@ -274,13 +242,24 @@ onFrame(({ timeSeconds }) => {
   for (const who of players()) payOut(who)
   applyStats()
 
-  // Remind each player once when their roulette is ready again.
-  if (!open) return
-  for (const who of players()) {
-    const ready = nextSpin.get(keyOf(who))
-    if (ready !== undefined && now >= ready && !told.has(keyOf(who))) {
-      told.add(keyOf(who))
-      who.player.chat('Рулетка снова готова: /roll')
+  if (nextRound === undefined) return
+
+  // Start a hand-out, then give it to everyone alive; the rest wait.
+  if (!warned && now >= nextRound - 10) {
+    warned = true
+    everyone('Через 10 секунд Афер откроет мешок.')
+  }
+  if (now >= nextRound) {
+    nextRound = now + interval
+    warned = false
+    for (const who of players()) {
+      if (!who.away && who.player.pawn() !== undefined) owed.add(keyOf(who))
     }
+  }
+  for (const who of players()) {
+    if (!owed.has(keyOf(who)) || !alive(who)) continue
+    owed.delete(keyOf(who))
+    const line = pull(who, Math.random() < goodShare)
+    if (line !== undefined) everyone(line)
   }
 })
