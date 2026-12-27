@@ -4,7 +4,8 @@
 // name, as in "7 небо". The answer appears in vote-done.txt as "7 ok", or as
 // "7" and the reason the trouble did not start.
 //
-// While a match runs, match.txt says "on" and is written again every few
+// While a match runs, match.txt says "on", or "plain" for one without the
+// Star, and is written again every few
 // seconds, so the program can tell a running match from a server that died.
 import { log, readFile, writeFile } from 'modlock'
 
@@ -41,8 +42,12 @@ let told = ''
 let sinceBeat = 0
 
 /** tellMatch keeps match.txt true; call it with the seconds since last time. */
-export function tellMatch(open: boolean, seconds: number): void {
-  const state = open ? 'on' : 'off'
+export function tellMatch(
+  playing: 'hunt' | 'plain' | undefined,
+  seconds: number,
+): void {
+  const open = playing !== undefined
+  const state = !open ? 'off' : playing === 'plain' ? 'plain' : 'on'
   sinceBeat += seconds
   if (state === told && (!open || sinceBeat < beatSeconds)) return
   if (writeFile('match.txt', `${state}\n`)) told = state

@@ -6,6 +6,8 @@
 // The host types in the game's chat:
 //   /points NAME N      set a player's points; without words, list everyone's
 //   /go                 let the match begin, give the starting bonuses, start the gifts and the hunt
+//   /go без             the same without the Star, gifts and bonuses: only troubles
+//   /new                load the map again for the next match
 //   /stop               stop the gifts, the hunt and a running trouble
 //   /trouble NAME       start a trouble for everyone; without a name, list them
 //   /time MINUTES       change the hunt's length
@@ -36,6 +38,7 @@ import { chooseSpot, forgetField, survey } from './field'
 import { closeGate, openGate, tickGate } from './gate'
 import { forgetHolds } from './holds'
 import { hostSteamIds } from './hosts'
+import { nextMatch, rememberMap, tickMatches } from './matches'
 import { hidePanel } from './panel'
 import {
   applyStats,
@@ -63,6 +66,12 @@ let interval = 300
 
 /** goodShare is how often a player gets a gift instead of coal. */
 const goodShare = 0.65
+
+/**
+ * playing is the kind of match that runs: the hunt for the Star, or a plain
+ * one with nothing but the viewers' troubles. It is undefined while stopped.
+ */
+let playing: 'hunt' | 'plain' | undefined
 
 /** started is true once /go gave the starting bonuses of this match. */
 let started = false
@@ -200,13 +209,29 @@ function points(host: Player, args: string): void {
   if (who === undefined) return
   setPoints(who, count)
   host.chat(`${who.name}: очков ${count}.`)
-  if (started) payOut(who)
+  if (started && playing !== 'plain') payOut(who)
 }
 hostCommand('points', points)
 hostCommand('очки', points)
 
-hostCommand('go', (host) => {
+/** plainWords are what the host may type after /go for a plain match. */
+const plainWords = ['без', 'plain']
+
+hostCommand('go', (host, args) => {
+  const word = args.trim().toLowerCase()
+  if (word !== '' && !plainWords.includes(word)) {
+    host.chat('Есть /go со Звездой и подарками и /go без, там только беды.')
+    return
+  }
+  if (word !== '') {
+    halt()
+    openGate()
+    playing = 'plain'
+    everyone('Матч начался! Беды выбирают зрители в Discord.')
+    return
+  }
   openGate()
+  playing = 'hunt'
   started = true
   nextRound = now + interval
   warned = false
@@ -219,12 +244,28 @@ hostCommand('go', (host) => {
   }
 })
 
-hostCommand('stop', () => {
+/** halt stops the gifts, the hunt and a running trouble. */
+function halt(): void {
+  playing = undefined
   nextRound = undefined
   owed.clear()
   pauseStar()
   stopTrouble()
-  everyone('Пауза: мешок закрыт, Звезда спрятана. Счёт сохранён.')
+}
+
+hostCommand('stop', () => {
+  const plain = playing === 'plain'
+  halt()
+  everyone(
+    plain
+      ? 'Пауза: бед пока не будет.'
+      : 'Пауза: мешок закрыт, Звезда спрятана. Счёт сохранён.',
+  )
+})
+
+hostCommand('new', (host) => {
+  everyone('Загружаю новый матч, не выходите.')
+  if (!nextMatch()) host.chat('Не получилось загрузить карту заново.')
 })
 
 function trouble(host: Player, args: string): void {
@@ -298,11 +339,13 @@ onPlayerLeave(({ connection }) => {
 })
 
 // A new map is a new match. Points stay, and /go gives their bonuses again.
-onWorld(() => {
+onWorld((map) => {
+  rememberMap(map)
   // A guest who steps away on stream should not be thrown out of the match.
   set('citadel_afk_detection_enabled', false)
   closeGate()
   started = false
+  playing = undefined
   nextRound = undefined
   owed.clear()
   lastTick = 0
@@ -324,14 +367,14 @@ onFrame(({ timeSeconds }) => {
   tickGate(dt)
   tickStar(dt)
   tickTrouble(dt)
+  tickMatches(dt)
   if (now - lastTick < 0.5 && now >= lastTick) return
   lastTick = now
   tick(now)
   survey()
-  const running = started && nextRound !== undefined
-  tellMatch(running, 0.5)
-  checkVotes(running)
-  if (!started) return
+  tellMatch(playing, 0.5)
+  checkVotes(playing !== undefined)
+  if (!started || playing === 'plain') return
 
   // Pay anyone who was dead or still choosing a hero at /go.
   for (const who of players()) payOut(who)

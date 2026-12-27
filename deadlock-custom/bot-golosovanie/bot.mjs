@@ -105,18 +105,27 @@ async function call(method, path, body) {
   }
 }
 
-/** matchRuns tells whether the mod said a match runs, moments ago. */
-function matchRuns() {
+/**
+ * matchKind is what the mod said moments ago: 'on' for the hunt, 'plain' for a
+ * match without the Star, or undefined when no match runs.
+ */
+function matchKind() {
   try {
     const path = join(files, 'match.txt')
-    return (
-      readFileSync(path, 'utf8').trim() === 'on' &&
-      Date.now() - statSync(path).mtimeMs < 30_000
-    )
+    const kind = readFileSync(path, 'utf8').trim()
+    const fresh = Date.now() - statSync(path).mtimeMs < 30_000
+    return fresh && (kind === 'on' || kind === 'plain') ? kind : undefined
   } catch {
-    return false
+    return undefined
   }
 }
+
+function matchRuns() {
+  return matchKind() !== undefined
+}
+
+/** needStar are the troubles that only the hunt has. */
+const needStar = ['звезда']
 
 /** vote is the open vote, or undefined between votes. */
 let vote
@@ -197,8 +206,9 @@ let previous
 
 /** round runs one vote from its message to the trouble. */
 async function round() {
+  const plain = matchKind() === 'plain'
   const options = Object.keys(troubles)
-    .filter((name) => name !== previous)
+    .filter((name) => name !== previous && !(plain && needStar.includes(name)))
     .map((name) => ({ name, luck: Math.random() }))
     .sort((a, b) => a.luck - b.luck)
     .slice(0, 4)
