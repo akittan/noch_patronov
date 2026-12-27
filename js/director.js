@@ -107,7 +107,7 @@ const PLAN = [
   { t: '17:00', title: 'Начать игру', press: 'когда все гости в зале',
     guests: () => 'начинается сказочное вступление, потом отель «Полночь». Ищут осколки Звезды около 15 минут.',
     done: () => atLeast('play'), btns: [['Начать игру', () => setPhase('play')]] },
-  { t: '17:10', title: 'Выбрать крота и раздать конверты', press: '«Выбрать крота»: гость и задание, потом «Раздать конверты»',
+  { t: '17:10', title: 'Выбрать крота и раздать конверты', press: '«Выбрать крота»: кубик сам выберет случайного гостя и задание, потом «Раздать конверты»',
     guests: () => 'каждому приходит конверт от Афер. Задание лежит только в конверте крота, у остальных пусто. Кто крот, видишь только ты.',
     note: () => S.mole ? `Крот: ${S.mole.name}. Задание: «${S.mole.task}»` : '',
     done: () => (S.room.moleOpen || 0) > 0,
@@ -506,16 +506,20 @@ function renderMole() {
 document.querySelectorAll('[data-mole]').forEach(b => (b.onclick = () => MOLE[b.dataset.mole]()));
 const MOLE = {
   pick: () => {
-    // кандидаты: сначала те, кто пошёл на сделку с Афер, потом по доверию
-    const list = guests().map(([c, p]) => ({ c, name: p.name, st: p.state?.player || {} }))
-      .sort((a, b) => (b.st.blessing === 'deal') - (a.st.blessing === 'deal') || (b.st.aferTrust || 0) - (a.st.aferTrust || 0));
+    // крот выбирается случайно; кубик перебрасывает гостя и задание
+    const list = guests().map(([c, p]) => ({ c, name: p.name }));
     if (!list.length) return toast('В зале пока нет гостей.');
-    sheet(`<h2>Назначить крота</h2><p>Афер выбирает того, кто ей ближе всех. Подсказка отсортирована: сделка с ангелом, потом доверие.</p>
-      <select class="who">${list.map(x => `<option value="${x.c}">${esc(x.name)}${x.st.blessing === 'deal' ? ' · сделка с Афер' : ''} · доверие ${x.st.aferTrust || 0}</option>`).join('')}</select>
+    const rnd = a => a[Math.floor(Math.random() * a.length)];
+    sheet(`<h2>Выбрать крота</h2><p>Кубик уже выбрал случайного гостя и задание на матч 1. Можно перебросить или выбрать вручную. Задание увидит только крот, у остальных конверт пустой.</p>
+      <select class="who">${list.map(x => `<option value="${x.c}" ${S.mole?.by === x.c ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
       <div class="presets">${MOLE_TASKS.map(t => `<button class="chip">${esc(t)}</button>`).join('')}</div>
       <textarea class="t" rows="2">${esc(S.mole?.task || MOLE_TASKS[Math.floor(Math.random() * MOLE_TASKS.length)])}</textarea>
       <p class="hint">Если конверты уже розданы, после смены крота раздайте их ещё раз.</p>
-      <div class="row"><button class="plate ok">Завербовать</button></div>`, root => {
+      <div class="row"><button class="plate dice">🎲 Перебросить</button><button class="plate ok">Завербовать</button></div>`, root => {
+      const who = root.querySelector('.who'), t = root.querySelector('.t');
+      const roll = () => { who.value = rnd(list).c; t.value = rnd(MOLE_TASKS); };
+      if (!S.mole) roll();
+      root.querySelector('.dice').onclick = roll;
       root.querySelectorAll('.chip').forEach(c => (c.onclick = () => (root.querySelector('.t').value = c.textContent)));
       root.querySelector('.ok').onclick = async () => {
         const code = root.querySelector('.who').value, task = root.querySelector('.t').value.trim();
