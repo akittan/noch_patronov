@@ -4,10 +4,13 @@
 import {
   entityPosition,
   findEntities,
-  ground,
+  Layers,
   log,
   readField,
+  readFile,
+  trace,
   type Vector,
+  writeFile,
 } from 'modlock'
 
 /** Field is the line between the two bases. */
@@ -21,8 +24,14 @@ interface Field {
 
 let field: Field | undefined
 
+/** centerFile keeps the host's choice for the next matches. */
+const centerFile = 'center.txt'
+
 /** chosen is the spot the host picked for the Star, or undefined. */
 let chosen: Vector | undefined
+
+/** found is the middle's floor, or undefined before the survey. */
+let found: Vector | undefined
 
 /** baseOf averages where one team's entities of a class stand. */
 function baseOf(className: string, team: number): Vector | undefined {
@@ -58,17 +67,78 @@ export function survey(): boolean {
       toward: { x: (b.x - a.x) / length, y: (b.y - a.y) / length },
       half: length / 2,
     }
-    const at = starSpot()
+    chosen = savedSpot()
+    found = streetIn(field.middle)
     log(
       `field from ${className}: half ${Math.round(field.half)}, star at`,
-      at === undefined ? 'nowhere' : where(at),
+      where(chosen ?? found),
     )
     return true
   }
   return false
 }
 
-/** where writes a point for the log. */
+/** headroom is the free height a floor needs over it to be a street. */
+const headroom = 250
+
+/**
+ * streetIn finds the street under a point. The middle of the map has roofs
+ * over it and rooms below, so of all floors one above the other it takes the
+ * one nearest the height of the lanes, which the Walkers stand on.
+ */
+function streetIn(at: Vector): Vector {
+  const heights = [2, 3]
+    .map((team) => baseOf('npc_boss_tier2', team)?.z)
+    .filter((z) => z !== undefined)
+  const lanes =
+    heights.length === 0
+      ? at.z
+      : heights.reduce((sum, z) => sum + z, 0) / heights.length
+
+  // Go down from floor to floor, stepping through whatever is solid.
+  const floors: number[] = []
+  const bottom = lanes - 2000
+  let from = lanes + 3000
+  let roof = Infinity
+  for (let step = 0; step < 200 && from > bottom; step++) {
+    const result = trace({
+      start: { ...at, z: from },
+      end: { ...at, z: bottom },
+      layers: Layers.solid,
+    })
+    if (result === undefined || !('hit' in result)) break
+    if (result.hit.startSolid) {
+      from -= 25
+      roof = from
+      continue
+    }
+    const { z } = result.hit.position
+    if (roof - z >= headroom) floors.push(z)
+    from = z - 5
+    roof = from
+  }
+  log(
+    `lanes at ${Math.round(lanes)}, floors in the middle:`,
+    floors.map((z) => Math.round(z)).join(' ') || 'none',
+  )
+  const [best = lanes] = [...floors].sort(
+    (a, b) => Math.abs(a - lanes) - Math.abs(b - lanes),
+  )
+  return { ...at, z: best }
+}
+
+/** savedSpot reads the spot an earlier /center saved. */
+function savedSpot(): Vector | undefined {
+  const [x, y, z] = (readFile(centerFile) ?? '').trim().split(/\s+/).map(Number)
+  return x !== undefined &&
+    y !== undefined &&
+    z !== undefined &&
+    [x, y, z].every(Number.isFinite)
+    ? { x, y, z }
+    : undefined
+}
+
+/** where writes a point for the log and for centerFile. */
 function where({ x, y, z }: Vector): string {
   return `${Math.round(x)} ${Math.round(y)} ${Math.round(z)}`
 }
@@ -77,20 +147,19 @@ function where({ x, y, z }: Vector): string {
 export function forgetField(): void {
   field = undefined
   chosen = undefined
+  found = undefined
 }
 
+/** chooseSpot moves the Star's spot, and saves it for the next matches. */
 export function chooseSpot(spot: Vector): void {
   chosen = spot
+  writeFile(centerFile, `${where(spot)}\n`)
   log('star spot chosen:', where(spot))
 }
 
 /** starSpot is where the Star waits: the host's choice or the map's middle. */
 export function starSpot(): Vector | undefined {
-  if (chosen !== undefined) return chosen
-  if (field === undefined) return undefined
-  return (
-    ground(field.middle, { above: 1500, below: 3000 }) ?? field.middle
-  )
+  return chosen ?? found
 }
 
 /**

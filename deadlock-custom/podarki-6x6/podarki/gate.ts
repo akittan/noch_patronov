@@ -1,7 +1,7 @@
 // gate holds the match before its first minute until the host types /go. The
 // server starts a match as soon as it runs, with or without players, so the
 // match clock stands at zero, no creeps come and nobody can be hurt.
-import { findEntities, holdMatchClock, log, matchClock, players } from 'modlock'
+import { holdMatchClock, log, matchClock, players } from 'modlock'
 import { set } from 'modlock/console'
 
 let closed = false
@@ -56,6 +56,5 @@ export function tickGate(dt: number): void {
 }
 
 function report(when: string): void {
-  const creeps = findEntities('npc_trooper').length
-  log(`${when}: clock ${Math.round(matchClock() ?? -1)}, creeps ${creeps}`)
+  log(`${when}: clock ${Math.round(matchClock() ?? -1)}`)
 }

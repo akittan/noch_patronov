@@ -3,15 +3,14 @@
 // but only in the middle of the map. Killing the carrier takes the Star, and
 // carrying it home sends it back to the middle.
 import {
-  createText,
+  log,
   modifierState,
   onKill,
   players,
   type Connection,
-  type Vector,
-  type WorldObject,
 } from 'modlock'
 
+import { forgetBeacon, hideBeacon, showBeacon } from './beacon'
 import { depth, starSpot, survey } from './field'
 import { want } from './holds'
 
@@ -34,9 +33,6 @@ const stepSeconds = 5
 /** reach is how near a hero must come to pick the Star up. */
 const reach = 200
 const reachHeight = 400
-
-/** gold is the color of the Star's sign, as 0xRRGGBBAA. */
-const gold = 0xffc23dff
 
 /**
  * carrierStates make the carrier visible to enemies and keep them from
@@ -68,9 +64,6 @@ let outside = 0
 let inBase = 0
 let earned = 0
 let nextNews = 60
-
-let sign: WorldObject | undefined
-let words = ''
 
 function everyone(text: string): void {
   for (const { player, bot } of players()) {
@@ -114,29 +107,6 @@ export function starStatus(who: Connection): string {
   return `Звезда ${place}. ${scoreLine(who)}. Осталось ${clock(left)}.`
 }
 
-/** show puts the Star's sign at a point with the given words. */
-function show(at: Vector, text: string): void {
-  if (sign === undefined) {
-    sign = createText({
-      text,
-      position: at,
-      fontSize: 90,
-      color: gold,
-      faceCamera: true,
-      align: 'center',
-    })
-    words = text
-    return
-  }
-  sign.move(at)
-  if (text !== words && sign.setText(text)) words = text
-}
-
-function hide(): void {
-  sign?.remove()
-  sign = undefined
-}
-
 /** settle clears the counters that belong to one carrier. */
 function settle(slot: number | undefined): void {
   carrier = slot
@@ -156,7 +126,12 @@ function toMiddle(why: string): void {
 function take(who: Connection): void {
   bySlot(carrier)?.player.centerText('')
   settle(who.player.slot)
-  const team = who.player.pawn()?.team
+  const pawn = who.player.pawn()
+  const team = pawn?.team
+  if (pawn !== undefined) {
+    const { x, y, z } = pawn.position
+    log('star taken at', [x, y, z].map(Math.round).join(' '))
+  }
   announce((each) =>
     each.player.slot === who.player.slot
       ? ['Звезда у тебя!', 'Держись в центре карты, домой её нести нельзя']
@@ -187,7 +162,7 @@ export function pauseStar(): void {
   bySlot(carrier)?.player.centerText('')
   settle(undefined)
   paused = true
-  hide()
+  hideBeacon()
 }
 
 /** setRound changes the hunt's length, also of a running one. */
@@ -199,8 +174,7 @@ export function setRound(minutes: number): void {
 
 /** resetStar forgets the hunt when a new map loads. */
 export function resetStar(): void {
-  // The game removed the sign with the old map.
-  sign = undefined
+  forgetBeacon()
   left = undefined
   paused = false
   score.clear()
@@ -229,7 +203,7 @@ function finish(): void {
   }
   bySlot(carrier)?.player.centerText('')
   settle(undefined)
-  hide()
+  hideBeacon()
   left = undefined
 }
 
@@ -259,7 +233,7 @@ export function tickStar(dt: number): void {
 function waitForHero(): void {
   const spot = starSpot()
   if (spot === undefined) return
-  show({ ...spot, z: spot.z + 100 }, '★ ЗВЕЗДА ★')
+  showBeacon({ foot: spot, text: '★ ЗВЕЗДА ★', rise: 200, scale: 4 })
   let best: Connection | undefined
   let nearest = reach
   for (const who of players()) {
@@ -293,10 +267,12 @@ function follow(dt: number): void {
     return
   }
   deadFor = 0
-  show(
-    { ...pawn.position, z: pawn.position.z + 130 },
-    `★ ЗВЕЗДА ★\n${who.name}`,
-  )
+  showBeacon({
+    foot: pawn.position,
+    text: `★ ЗВЕЗДА ★\n${who.name}`,
+    rise: 150,
+    scale: 2.5,
+  })
   want('star', new Map([[pawn.entity, carrierStates]]))
 
   // Pay for the middle only.

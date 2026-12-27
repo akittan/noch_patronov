@@ -19,13 +19,16 @@ import {
   command,
   onFrame,
   onPlayerLeave,
+  onStart,
   onWorld,
   players,
+  precache,
   type Connection,
   type Player,
 } from 'modlock'
 import { set } from 'modlock/console'
 
+import { beaconResources } from './beacon'
 import { cards, type Card } from './cards'
 import { forget, tick } from './effects'
 import { chooseSpot, forgetField, survey } from './field'
@@ -242,7 +245,7 @@ hostCommand('center', (host) => {
   const pawn = host.pawn()
   if (pawn === undefined) return
   chooseSpot(pawn.position)
-  host.chat('Звезда теперь ждёт здесь.')
+  host.chat('Звезда теперь ждёт здесь, в следующих матчах тоже.')
 })
 
 command('star', (player) => {
@@ -270,6 +273,10 @@ hostCommand('host', (host, args) => {
   if (who === undefined) return
   hosts.add(keyOf(who))
   host.chat(`${who.name} теперь тоже ведёт.`)
+})
+
+onStart(() => {
+  precache({ resources: beaconResources })
 })
 
 onPlayerLeave(({ connection }) => forget(connection.player))
