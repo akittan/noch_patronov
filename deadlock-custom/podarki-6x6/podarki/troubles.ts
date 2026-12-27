@@ -206,6 +206,12 @@ export function startTrouble(name: string): string | undefined {
   return undefined
 }
 
+/** runningTrouble names the trouble that lasts now and its seconds left. */
+export function runningTrouble(): { name: string; left: number } | undefined {
+  if (running === undefined) return undefined
+  return { name: running.trouble.names[0] ?? '', left: running.left }
+}
+
 /** stopTrouble ends the running trouble and undoes it. */
 export function stopTrouble(): void {
   const ended = running?.trouble

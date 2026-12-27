@@ -354,12 +354,12 @@ function pickHunters(list: readonly Connection[], count: number): Connection[] {
  * one side; without it chance decides.
  */
 export function startHide(
-  host: Player,
+  host: Player | undefined,
   role?: 'hunter' | 'hider',
 ): string | undefined {
   if (round !== undefined) return 'Прятки уже идут.'
   if (restore !== undefined) return 'Подожди пару секунд, возвращаю героев.'
-  if (!gateClosed()) return 'Матч уже идёт. Сначала /new, потом прятки.'
+  if (!gateClosed()) return 'Матч уже идёт. Сначала новый матч (/new), потом прятки.'
   const spot = survey() ? starSpot() : undefined
   if (spot === undefined) {
     return 'Не нашла центр карты. Встань в центре и напиши /center.'
@@ -368,10 +368,10 @@ export function startHide(
     const pawn = who.player.pawn()
     return !who.away && pawn !== undefined && pawn.hero !== 0 && pawn.health > 0
   })
-  if (list.length < 2) return 'Нужно хотя бы два игрока. Для пробы: /прятки боты 3'
+  if (list.length < 2) return 'Нужно хотя бы два игрока. Для пробы можно добавить ботов.'
 
   const count = Math.min(settings.hunters, list.length - 1)
-  const me = list.find((who) => who.player.slot === host.slot)
+  const me = list.find((who) => who.player.slot === host?.slot)
   const others = list.filter((who) => role === undefined || who !== me)
   let chosen = pickHunters(others, count)
   if (role === 'hunter' && me !== undefined) {

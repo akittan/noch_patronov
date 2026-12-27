@@ -3,7 +3,9 @@
 // Points won in the earlier games become starting bonuses, and every few
 // minutes each player gets a random gift or piece of coal.
 //
-// The host types in the game's chat:
+// The host runs the match from a page on their own computer (desk.ts), which
+// sends the commands below. The same commands work in the game's chat, for the
+// hosts alone:
 //   /points NAME N      set a player's points; without words, list everyone's
 //   /go                 let the match begin, give the starting bonuses, start the gifts and the hunt
 //   /go без             the same without the Star, gifts and bonuses: only troubles
@@ -34,9 +36,10 @@ import { set } from 'modlock/console'
 
 import { beaconResources } from './beacon'
 import { cards, type Card } from './cards'
+import { checkDesk, showDesk } from './desk'
 import { forget, tick } from './effects'
 import { chooseSpot, forgetField, survey } from './field'
-import { closeGate, openGate, tickGate } from './gate'
+import { closeGate, gateClosed, openGate, tickGate } from './gate'
 import {
   choosePair,
   cloak,
@@ -71,11 +74,18 @@ import {
   resetStar,
   setRound,
   setZone,
+  starState,
   starStatus,
   startStar,
   tickStar,
 } from './star'
-import { resetTroubles, startTrouble, stopTrouble, tickTrouble } from './troubles'
+import {
+  resetTroubles,
+  runningTrouble,
+  startTrouble,
+  stopTrouble,
+  tickTrouble,
+} from './troubles'
 import { checkVotes, skipOldVote, tellMatch } from './votes'
 
 /** interval is the seconds between two hand-outs. */
@@ -140,29 +150,55 @@ function connectionOf(player: Player): Connection | undefined {
   return players().find((each) => each.player.slot === player.slot)
 }
 
+/** Host is who gave a command: a player in the chat, or the control page. */
+interface Host {
+  chat(text: string): void
+  /** player is missing for the page. */
+  readonly player?: Player
+}
+
+/** controls holds every host's command by name, for the control page. */
+const controls = new Map<string, (host: Host, args: string) => void>()
+
 /**
- * hostCommand registers a command for the hosts: the accounts in hosts.ts and
- * whoever they named, or, while hosts.ts is empty, the mod's developers.
+ * hostCommand registers a command for the control page and, in the chat, for
+ * the accounts in hosts.ts and whoever they named.
  */
 function hostCommand(
   name: string,
-  handler: (host: Player, args: string) => void,
+  handler: (host: Host, args: string) => void,
 ): void {
+  controls.set(name, handler)
   command(name, (player, args) => {
     const who = connectionOf(player)
-    const allowed =
-      who !== undefined &&
-      (hosts.has(keyOf(who)) ||
-        (hostSteamIds.length === 0 && who.roles.includes('developer')))
-    if (allowed) handler(player, args)
-    else player.chat('Эта команда только для ведущей.')
+    if (who !== undefined && hosts.has(keyOf(who))) {
+      handler({ chat: (text) => player.chat(text), player }, args)
+    } else player.chat('Эта команда только для ведущей.')
   })
 }
 
-/** find returns the one player whose name holds text, or tells the host. */
-function find(host: Player, text: string): Connection | undefined {
+/** order runs a command for the control page and returns what it said. */
+function order(name: string, args: string): string {
+  const handler = controls.get(name)
+  if (handler === undefined) return 'Такой команды нет.'
+  const said: string[] = []
+  handler({ chat: (text) => said.push(text) }, args)
+  return said.join(' ')
+}
+
+/**
+ * find returns the one player whose name holds text, or whose slot it gives
+ * as in #3, or tells the host.
+ */
+function find(host: Host, text: string): Connection | undefined {
   const wanted = text.trim().toLowerCase()
   const list = players()
+  const slot = /^#(\d+)$/.exec(wanted)?.[1]
+  if (slot !== undefined) {
+    const there = list.find((each) => each.player.slot === Number(slot))
+    if (there === undefined) host.chat('Этот игрок уже вышел.')
+    return there
+  }
   const exact = list.find((each) => each.name.toLowerCase() === wanted)
   const near = list.filter((each) => each.name.toLowerCase().includes(wanted))
   const found =
@@ -177,7 +213,7 @@ function find(host: Player, text: string): Connection | undefined {
   return found
 }
 
-function handOut(host: Player, args: string, good: boolean): void {
+function handOut(host: Host, args: string, good: boolean): void {
   // A card's name may follow the player's, whose own name may hold spaces.
   const words = args.split(/\s+/).filter((word) => word !== '')
   const last = words.at(-1)?.toLowerCase()
@@ -210,7 +246,7 @@ function payOut(who: Connection): void {
 hostCommand('gift', (host, args) => handOut(host, args, true))
 hostCommand('curse', (host, args) => handOut(host, args, false))
 
-function points(host: Player, args: string): void {
+function points(host: Host, args: string): void {
   if (args === '') {
     const list = players().filter((each) => !each.bot)
     host.chat(list.map((each) => `${each.name}: ${pointsOf(each)}`).join(', '))
@@ -246,11 +282,11 @@ hostCommand('go', (host, args) => {
     return
   }
   if (hiding()) {
-    host.chat('Идут прятки. Закончить их: /прятки стоп')
+    host.chat('Идут прятки, сначала останови их.')
     return
   }
   if (mapUsed()) {
-    host.chat('После пряток сначала /new: карта вернёт башни и стражей.')
+    host.chat('После пряток сначала загрузи новый матч (/new): карта вернёт башни и стражей.')
     return
   }
   if (word !== '') {
@@ -260,7 +296,9 @@ hostCommand('go', (host, args) => {
     everyone('Матч начался! Беды выбирают зрители в Discord.')
     return
   }
-  host.chat('Это матч со Звездой. Обычный 6 на 6 включает /go без.')
+  if (host.player !== undefined) {
+    host.chat('Это матч со Звездой. Обычный 6 на 6 включает /go без.')
+  }
   openGate()
   playing = 'hunt'
   started = true
@@ -405,7 +443,7 @@ const hideNumbers: Record<
         dropBots()
         return 'Боты убраны.'
       }
-      return `Ботов добавлено: ${fillWithBots(value)}. Когда появятся, напиши /прятки ищу.`
+      return `Ботов добавлено: ${fillWithBots(value)}. Когда появятся, начинай прятки.`
     },
   },
 }
@@ -414,7 +452,7 @@ const hideNumbers: Record<
  * hideCommand starts a round without words, puts the host on one side with
  * «ищу» or «прячусь», ends it with «стоп», or changes a number between rounds.
  */
-function hideCommand(host: Player, args: string): void {
+function hideCommand(host: Host, args: string): void {
   const [word = '', number = ''] = args.trim().toLowerCase().split(/\s+/)
   const roles = { '': undefined, ищу: 'hunter', прячусь: 'hider' } as const
   if (word === 'стоп') {
@@ -422,7 +460,9 @@ function hideCommand(host: Player, args: string): void {
     return
   }
   if (word in roles) {
-    const problem = startHide(host, roles[word as keyof typeof roles])
+    const who = number === '' ? host.player : find(host, number)?.player
+    if (number !== '' && who === undefined) return
+    const problem = startHide(who, roles[word as keyof typeof roles])
     if (problem !== undefined) host.chat(problem)
     return
   }
@@ -447,7 +487,7 @@ function hideCommand(host: Player, args: string): void {
     )
     return
   }
-  if (hiding()) host.chat('Сначала закончи раунд: /прятки стоп')
+  if (hiding()) host.chat('Сначала останови прятки.')
   else host.chat(setting.set(value))
 }
 hostCommand('hide', hideCommand)
@@ -461,7 +501,7 @@ hostCommand('new', (host) => {
   if (!nextMatch()) host.chat('Не получилось загрузить карту заново, нужен перезапуск сервера.')
 })
 
-function trouble(host: Player, args: string): void {
+function trouble(host: Host, args: string): void {
   const problem = startTrouble(args)
   if (problem !== undefined) host.chat(problem)
 }
@@ -488,11 +528,12 @@ hostCommand('zone', (host, args) => {
   host.chat(`Радиус круга теперь ${radius}.`)
 })
 
-hostCommand('center', (host) => {
-  const pawn = host.pawn()
+hostCommand('center', (host, args) => {
+  const who = args === '' ? host.player : find(host, args)?.player
+  const pawn = who?.pawn()
   if (pawn === undefined) return
   chooseSpot(pawn.position)
-  host.chat('Звезда теперь ждёт здесь, в следующих матчах тоже.')
+  host.chat('Звезда теперь ждёт на этом месте, в следующих матчах тоже.')
 })
 
 command('star', (player) => {
@@ -521,6 +562,28 @@ hostCommand('host', (host, args) => {
   hosts.add(keyOf(who))
   host.chat(`${who.name} теперь тоже ведёт.`)
 })
+
+/** state is the match as the control page shows it. */
+function state(): unknown {
+  return {
+    mode: hiding() ? 'hide' : (playing ?? (gateClosed() ? 'gate' : 'stopped')),
+    needsNew: mapUsed() && !hiding(),
+    star: starState(),
+    trouble: runningTrouble(),
+    every: interval / 60,
+    gift: nextRound === undefined ? undefined : Math.max(0, nextRound - now),
+    hide: settings,
+    players: players().map((who) => ({
+      slot: who.player.slot,
+      name: who.name,
+      bot: who.bot,
+      away: who.away,
+      team: who.player.pawn()?.team ?? 0,
+      alive: alive(who),
+      points: pointsOf(who),
+    })),
+  }
+}
 
 onStart(() => {
   loadPoints()
@@ -568,6 +631,8 @@ onFrame(({ timeSeconds }) => {
   lastTick = now
   tick(now)
   survey()
+  checkDesk(order)
+  showDesk(0.5, state)
   tellMatch(playing, 0.5)
   checkVotes(playing !== undefined)
   if (!started || playing === 'plain') return

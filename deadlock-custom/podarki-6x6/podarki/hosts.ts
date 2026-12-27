@@ -1,6 +1,6 @@
 /**
  * hostSteamIds are the Steam accounts (SteamID64) that may use the host's
- * commands. While it is empty, the mod's developers may; under `modlock play`
- * that is every local player, so fill it in before guests join.
+ * commands in the game's chat. While it is empty, nobody may, and the match is
+ * run from the control page alone.
  */
 export const hostSteamIds: readonly string[] = []

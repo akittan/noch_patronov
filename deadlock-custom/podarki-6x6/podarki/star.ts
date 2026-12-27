@@ -161,6 +161,20 @@ export function starStatus(who: Connection): string {
   return `Звезда ${place}. ${scoreLine(who)}. Осталось ${clock(left)}.`
 }
 
+/** starState is the hunt as the host's control page shows it. */
+export function starState(): unknown {
+  if (left === undefined) return undefined
+  return {
+    left,
+    paused,
+    score: [score.get(2) ?? 0, score.get(3) ?? 0],
+    carrier: bySlot(carrier)?.name,
+    fallen: fallen !== undefined,
+    minutes: roundSeconds / 60,
+    radius: zoneRadius,
+  }
+}
+
 /** settle clears the counters that belong to one carrier. */
 function settle(slot: number | undefined): void {
   carrier = slot

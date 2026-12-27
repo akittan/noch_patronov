@@ -2,12 +2,15 @@
 // message with four troubles to a Discord channel, counts one vote per person
 // and hands the winner to the mod through a file. It needs Node.js 22 or
 // newer and nothing else, and it must run on the computer that hosts the game.
+// In a second, private channel it keeps the control panel (pult.mjs).
 //
 // Start it with: node bot.mjs
 // Its settings are in settings.txt beside it; see settings.example.txt.
-import { readFileSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+
+import { modFile, readFresh } from './files.mjs'
+import { createPult } from './pult.mjs'
 
 const here = import.meta.dirname
 
@@ -38,14 +41,27 @@ function readSettings() {
     if (match) found[match[1]] = match[2]
   }
   if (!found.token) throw new Error('В settings.txt не вписан token.')
-  if (!/^\d{15,25}$/.test(found.channel ?? '')) {
-    throw new Error('В settings.txt в channel нужен ID канала, одни цифры.')
+  for (const name of ['channel', 'pult']) {
+    if (found[name] && !/^\d{15,25}$/.test(found[name])) {
+      throw new Error(`В settings.txt в ${name} нужен ID канала, одни цифры.`)
+    }
+  }
+  if (!found.channel && !found.pult) {
+    throw new Error('В settings.txt не вписан ни channel, ни pult.')
+  }
+  if (found.channel === found.pult) {
+    throw new Error('В settings.txt channel и pult это разные каналы.')
   }
   const minutes = Number(found.minutes || 5)
   if (!(minutes > 0 && minutes <= 30)) {
     throw new Error('В settings.txt в minutes нужно число до 30.')
   }
-  return { token: found.token, channel: found.channel, minutes }
+  return {
+    token: found.token,
+    channel: found.channel,
+    pult: found.pult,
+    minutes,
+  }
 }
 
 let settings
@@ -57,14 +73,6 @@ try {
 }
 
 const api = process.env.DISCORD_API ?? 'https://discord.com/api/v10'
-const files =
-  process.env.MOD_FILES ??
-  join(
-    process.env.APPDATA ?? join(homedir(), '.config'),
-    'modlock',
-    'files',
-    'proklyatye-podarki',
-  )
 
 /** gap is the seconds between the end of one vote and the next one. */
 const gap = Number(process.env.VOTE_GAP ?? 15)
@@ -110,14 +118,8 @@ async function call(method, path, body) {
  * match without the Star, or undefined when no match runs.
  */
 function matchKind() {
-  try {
-    const path = join(files, 'match.txt')
-    const kind = readFileSync(path, 'utf8').trim()
-    const fresh = Date.now() - statSync(path).mtimeMs < 30_000
-    return fresh && (kind === 'on' || kind === 'plain') ? kind : undefined
-  } catch {
-    return undefined
-  }
+  const kind = readFresh('match.txt', 30)?.trim()
+  return kind === 'on' || kind === 'plain' ? kind : undefined
 }
 
 function matchRuns() {
@@ -156,9 +158,15 @@ function message(of) {
   }
 }
 
+const pult = settings.pult
+  ? createPult({ call, say, channel: settings.pult, troubles })
+  : undefined
+
 /** pressed answers one button press within Discord's three seconds. */
 async function pressed(event) {
-  if (event.type !== 3) return
+  // 3 is a button or a menu, 5 is a filled in form.
+  if (event.type !== 3 && event.type !== 5) return
+  if (event.data?.custom_id?.startsWith('p:')) return pult?.pressed(event)
   const [id, name] = String(event.data?.custom_id ?? '').split(':')
   const user = event.member?.user?.id ?? event.user?.id
   let answer
@@ -185,11 +193,11 @@ let lastId = 0
 /** strike hands a trouble to the mod and returns whether it started. */
 async function strike(name) {
   lastId = Math.max(lastId + 1, Math.floor(Date.now() / 1000))
-  writeFileSync(join(files, 'vote.txt'), `${lastId} ${name}\n`)
+  writeFileSync(modFile('vote.txt'), `${lastId} ${name}\n`)
   for (let wait = 0; wait < 20; wait++) {
     await sleep(0.5)
     try {
-      const done = readFileSync(join(files, 'vote-done.txt'), 'utf8').trim()
+      const done = readFileSync(modFile('vote-done.txt'), 'utf8').trim()
       if (done.startsWith(`${lastId} `)) {
         say(`${name}: ${done.slice(String(lastId).length + 1)}`)
         return done === `${lastId} ok`
@@ -325,7 +333,7 @@ async function runVotes() {
   let waiting = false
   for (;;) {
     if (!matchRuns()) {
-      if (!waiting) say('жду, пока в игре напишут /go')
+      if (!waiting) say('жду начала матча')
       waiting = true
       await sleep(1)
       continue
@@ -341,4 +349,5 @@ async function runVotes() {
 }
 
 stayConnected()
-runVotes()
+if (settings.channel) runVotes()
+pult?.run()

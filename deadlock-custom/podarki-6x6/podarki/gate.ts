@@ -59,7 +59,7 @@ export function tickGate(dt: number): void {
   sinceNews = 0
   report('waiting for /go')
   for (const { player, bot } of players()) {
-    if (!bot) player.chat('Ждём остальных. Матч начнётся, когда ведущая напишет /go.')
+    if (!bot) player.chat('Ждём остальных. Матч начнёт ведущая.')
   }
 }
 
