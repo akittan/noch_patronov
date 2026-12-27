@@ -49,7 +49,7 @@ import {
   tickStar,
 } from './star'
 import { startTrouble, stopTrouble, tickTrouble } from './troubles'
-import { checkVotes, skipOldVote } from './votes'
+import { checkVotes, skipOldVote, tellMatch } from './votes'
 
 /** interval is the seconds between two hand-outs. */
 let interval = 300
@@ -301,7 +301,9 @@ onFrame(({ timeSeconds }) => {
   lastTick = now
   tick(now)
   survey()
-  checkVotes(started && nextRound !== undefined)
+  const running = started && nextRound !== undefined
+  tellMatch(running, 0.5)
+  checkVotes(running)
   if (!started) return
 
   // Pay anyone who was dead or still choosing a hero at /go.

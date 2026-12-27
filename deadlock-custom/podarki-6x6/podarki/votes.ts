@@ -3,6 +3,9 @@
 // directory: a number that is new for each vote, a space and the trouble's
 // name, as in "7 небо". The answer appears in vote-done.txt as "7 ok", or as
 // "7" and the reason the trouble did not start.
+//
+// While a match runs, match.txt says "on" and is written again every few
+// seconds, so the program can tell a running match from a server that died.
 import { log, readFile, writeFile } from 'modlock'
 
 import { startTrouble } from './troubles'
@@ -29,4 +32,19 @@ export function checkVotes(open: boolean): void {
   const problem = open ? startTrouble(vote.name) : 'Матч ещё не начат.'
   log(`vote ${vote.id} ${vote.name}:`, problem ?? 'ok')
   writeFile('vote-done.txt', `${vote.id} ${problem ?? 'ok'}\n`)
+}
+
+/** beatSeconds is how often match.txt is written again. */
+const beatSeconds = 5
+
+let told = ''
+let sinceBeat = 0
+
+/** tellMatch keeps match.txt true; call it with the seconds since last time. */
+export function tellMatch(open: boolean, seconds: number): void {
+  const state = open ? 'on' : 'off'
+  sinceBeat += seconds
+  if (state === told && (!open || sinceBeat < beatSeconds)) return
+  if (writeFile('match.txt', `${state}\n`)) told = state
+  sinceBeat = 0
 }
