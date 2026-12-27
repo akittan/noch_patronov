@@ -182,6 +182,15 @@ function keyOfSlot(slot: number | undefined): bigint {
   return (slot === undefined ? undefined : slotButtons[slot]) ?? 0n
 }
 
+/** cloakKeys are the keys that make a hider invisible: every closed one. */
+function cloakKeys({ cloak, hider }: Pair): bigint {
+  if (cloak === undefined) return 0n
+  return slotButtons.reduce(
+    (all, button, slot) => (hider.uses.has(slot) ? all : all | button),
+    0n,
+  )
+}
+
 /** blockedFor is every ability and item key a side may not press. */
 function blockedFor({ uses }: Side): bigint {
   return slotButtons.reduce(
@@ -405,8 +414,7 @@ export function startHide(
   everyone(`Прятки: ${round.pair.title}. Раздаю героев.`)
   setGateNews(false)
   clearMap()
-  const cloakKey = keyOfSlot(round.pair.cloak)
-  watchInput(Buttons.reload | cloakKey)
+  watchInput(Buttons.reload | cloakKeys(round.pair))
   set('citadel_allow_duplicate_heroes', true)
 
   // The hunters ride the ziplines from their base. Without creeps no lane
@@ -540,6 +548,7 @@ function beginSeeking(now: Round): void {
   now.phase = 'seek'
   now.left = settings.seekSeconds
   for (const { player } of now.hunters) player.freeze(false)
+  log('hide and seek: the hunters are out')
   everyone('Ищущие выехали с базы!')
 }
 
@@ -561,6 +570,7 @@ function catchHider(now: Round, hider: Hider, by: Hunter | undefined): void {
   }
   const hunter = players().find((who) => who.player.slot === by?.player.slot)
   const how = hunter === undefined ? 'вне круга' : `ищет ${hunter.name}`
+  log(`caught: ${hider.name}, ${hunter?.name ?? 'left the circle or died'}`)
   everyone(`Попался: ${hider.name} (${how}). Прячутся ещё: ${alive(now).length}.`)
   announce(hider.player, 'Тебя поймали', 'До конца раунда ты смотришь')
 }
@@ -602,16 +612,22 @@ watchHits((hit: DamageEvent) => {
 
 onInput((player, pressed) => {
   if ((pressed & Buttons.reload) !== 0n) curse(player)
-  if (round !== undefined && (pressed & keyOfSlot(round.pair.cloak)) !== 0n) {
-    cloak(round, player)
+  if (round !== undefined && (pressed & cloakKeys(round.pair)) !== 0n) {
+    cloak(player)
   }
 })
 
 /** cloak makes a hider invisible, unless a reveal is near. */
-function cloak(now: Round, player: Player): void {
-  if (now.phase !== 'seek') return
+export function cloak(player: Player): void {
+  const now = round
+  if (now === undefined || now.pair.cloak === undefined) return
   const hider = alive(now).find((each) => each.player.slot === player.slot)
   if (hider === undefined) return
+  log(`${hider.name} asks for the cloak: ${now.phase}, rest ${Math.ceil(hider.rest)}`)
+  if (now.phase !== 'seek') {
+    player.chat('Инвиз заработает, когда ищущие выедут с базы.')
+    return
+  }
   // Lock the ability on this key again, should the player have learned it.
   prepare(player, now.pair.hider)
   if (hider.rest > 0) return
@@ -627,6 +643,7 @@ function cloak(now: Round, player: Player): void {
 export function curse(player: Player): void {
   if (round?.phase !== 'seek') return
   const hider = alive(round).find((each) => each.player.slot === player.slot)
+  if (hider !== undefined) log(`${hider.name} asks for the curse`)
   const from = player.pawn()?.position
   if (hider === undefined || hider.cursed || from === undefined) return
   let best: Hunter | undefined
@@ -831,7 +848,7 @@ function showPanels(now: Round): void {
       showPanel(
         who,
         !seeking
-          ? `${back}Прячься: ${time}`
+          ? `${back}Прячься: ${time}\nПотом 2: инвиз, R: курса`
           : `${back}${shownAt(now.left) ? 'ТЕБЯ ВИДНО!\n' : ''}Осталось ${time}\n${smokeClosed(now.left) && !shownAt(now.left) ? 'Сейчас всех подсветит\n' : ''}${cloakLine(now, hider)}${hider.cursed ? 'Курса потрачена' : 'R: курса готова'}`,
       )
     }
@@ -866,6 +883,7 @@ function finish(now: Round): void {
   for (const { player, bot } of players()) {
     if (!bot) player.announce(title, `+1 очко: ${names.join(', ') || 'никому'}`)
   }
+  log(`hide and seek over, ${survivors.length} left hidden, points: ${names.join(', ')}`)
   everyone(`${title} +1 очко: ${names.join(', ') || 'никому'}.`)
   endHide()
 }

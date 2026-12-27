@@ -39,6 +39,7 @@ import { chooseSpot, forgetField, survey } from './field'
 import { closeGate, openGate, tickGate } from './gate'
 import {
   choosePair,
+  cloak,
   curse,
   dropBots,
   endHide,
@@ -452,6 +453,7 @@ hostCommand('hide', hideCommand)
 hostCommand('прятки', hideCommand)
 
 command('курса', (player) => curse(player))
+command('инвиз', (player) => cloak(player))
 
 hostCommand('new', (host) => {
   everyone('Загружаю новый матч, не выходите.')
