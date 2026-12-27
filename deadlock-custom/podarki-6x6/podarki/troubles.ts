@@ -1,11 +1,12 @@
 // troubles are the disasters the viewers vote for on stream. The host starts
 // one by name and it hits both teams alike.
-import { fireInput, log, players, readField, type Connection } from 'modlock'
+import { players, type Connection } from 'modlock'
 import { set } from 'modlock/console'
 
 import { setBrittle } from './effects'
 import { depth } from './field'
 import { want } from './holds'
+import { forgetSizes, resize, restoreSizes } from './size'
 import { baseDepth, carrierSlot, runaway } from './star'
 
 interface Trouble {
@@ -82,28 +83,12 @@ const moonGravity = 250
 /** giant is how many times bigger the heroes grow. */
 const giant = 2
 
-/** grown maps each grown hero's entity to the scale it had before. */
-const grown = new Map<number, number>()
-
-/** grow makes every living hero a giant, once each. */
+/** grow makes every living hero a giant. */
 function grow(): void {
   for (const who of living()) {
     const entity = who.player.pawn()?.entity
-    if (entity === undefined || grown.has(entity)) continue
-    const scale = readField(entity, 'CGameSceneNode', 'm_flAbsScale', 'float32')
-    const before = typeof scale === 'number' && scale > 0 ? scale : 1
-    grown.set(entity, before)
-    const done = fireInput(entity, 'SetScale', { number: before * giant })
-    log(`${who.name} grows from ${before}:`, done ? 'ok' : 'refused')
+    if (entity !== undefined) resize(entity, giant)
   }
-}
-
-/** shrink gives every grown hero the old scale back. */
-function shrink(): void {
-  for (const [entity, scale] of grown) {
-    fireInput(entity, 'SetScale', { number: scale })
-  }
-  grown.clear()
 }
 
 /** crack makes every living hero take double damage. */
@@ -173,7 +158,7 @@ const troubles: readonly Trouble[] = [
     text: 'Минуту все герои огромные',
     seconds: 60,
     keep: grow,
-    end: shrink,
+    end: restoreSizes,
   },
   {
     names: ['тишина', 'silence'],
@@ -254,7 +239,7 @@ export function tickTrouble(dt: number): void {
 
 /** resetTroubles forgets the running trouble when a new map loads. */
 export function resetTroubles(): void {
-  grown.clear()
+  forgetSizes()
   stopTrouble()
   // A mod reloaded in the middle of the moon left its gravity behind.
   set('sv_gravity', usualGravity)

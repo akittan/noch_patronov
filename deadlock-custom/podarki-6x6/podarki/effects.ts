@@ -1,5 +1,5 @@
 // effects keeps the timed damage buffs and debuffs and applies them to hits.
-import { onDamage, type Player } from 'modlock'
+import { onDamage, type DamageEvent, type Player } from 'modlock'
 
 import { gateClosed } from './gate'
 
@@ -50,6 +50,25 @@ export function setBrittle(heroes: ReadonlySet<number>, times: number): void {
   brittleTakes = times
 }
 
+/** doomed are the heroes the closed gate lets die, for hide and seek. */
+const doomed = new Set<number>()
+
+/** doom lets one hero be killed while the gate stops all other damage. */
+export function doom(entity: number): void {
+  doomed.add(entity)
+}
+
+export function clearDoomed(): void {
+  doomed.clear()
+}
+
+/** watcher hears of each hit before the gate stops it. */
+let watcher: ((hit: DamageEvent) => void) | undefined
+
+export function watchHits(handler: (hit: DamageEvent) => void): void {
+  watcher = handler
+}
+
 let now = 0
 
 export function setEffect(
@@ -98,7 +117,10 @@ function refresh(): void {
 }
 
 onDamage((hit) => {
-  if (gateClosed()) return { amount: 0 }
+  watcher?.(hit)
+  if (gateClosed()) {
+    return doomed.has(hit.victim) ? undefined : { amount: 0 }
+  }
   const multiplier =
     (deals.get(hit.attacker) ?? 1) *
     (perkDeals.get(hit.attacker) ?? 1) *

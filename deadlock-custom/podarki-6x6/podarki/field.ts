@@ -170,6 +170,32 @@ export function starSpot(): Vector | undefined {
 }
 
 /**
+ * nearStar finds a clear street spot a few steps from the Star's spot. Each
+ * turn, 0 to 11, starts from another side, so a crowd spreads out.
+ */
+export function nearStar(turn: number): Vector | undefined {
+  const spot = starSpot()
+  if (spot === undefined) return undefined
+  const eye = { ...spot, z: spot.z + 60 }
+  for (let step = 0; step < 12; step++) {
+    const angle = ((turn + step) * Math.PI) / 6
+    const x = spot.x + 350 * Math.cos(angle)
+    const y = spot.y + 350 * Math.sin(angle)
+    const street = streetUnder({ x, y, z: spot.z })
+    if (street === undefined || Math.abs(street.z - spot.z) > 100) continue
+    const way = trace({
+      start: eye,
+      end: { x, y, z: eye.z },
+      layers: Layers.solid,
+    })
+    if (way !== undefined && !('hit' in way)) {
+      return { ...street, z: street.z + 10 }
+    }
+  }
+  return { ...spot, z: spot.z + 10 }
+}
+
+/**
  * depth is how far from the middle a point lies on the way to the nearer
  * base: 0 in the middle, 1 at a base.
  */

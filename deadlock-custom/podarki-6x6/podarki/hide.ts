@@ -1,0 +1,815 @@
+// hide runs a round of hide and seek in a circle round the middle of the map.
+// A few hunters, all Bebop, wait at their base while the rest hide, all Haze.
+// Any blow but the hook catches a hider, who is out until the round ends and
+// watches a hunter meanwhile. The
+// match gate stays closed all the while, so nothing in the round can hurt
+// anyone and no creeps come.
+import {
+  addBot,
+  Buttons,
+  clearMap,
+  entityClass,
+  entityPosition,
+  findEntities,
+  heroes,
+  log,
+  modifierState,
+  onInput,
+  onMelee,
+  players,
+  readField,
+  setFreeForAll,
+  setRespawnDelay,
+  watchInput,
+  type Connection,
+  type DamageEvent,
+  type Player,
+  type Vector,
+} from 'modlock'
+import { run as runCommand, set } from 'modlock/console'
+
+import { dropBorder, raiseBorder, tickBorder } from './border'
+import { clearDoomed, doom, watchHits } from './effects'
+import { nearStar, starSpot, survey } from './field'
+import { gateClosed, setGateNews } from './gate'
+import { want } from './holds'
+import { hidePanel, showPanel } from './panel'
+import { addPoint, keyOf } from './points'
+import { resize, restoreSizes } from './size'
+
+/** settings are the numbers the host may change between rounds. */
+export const settings = {
+  hunters: 3,
+  hideSeconds: 60,
+  seekSeconds: 4 * 60,
+  radius: 3500,
+  /** size is how big the hiders are, in percent of their own size. */
+  size: 50,
+  /** Seconds between two uses of each ability. */
+  smoke: 45,
+  bomb: 20,
+  hook: 11,
+}
+
+/** outsideSeconds is how long a hider may stay out of the circle. */
+const outsideSeconds = 10
+
+/** The curse stops the nearest hunter in reach, who is safe for a while after. */
+const curseReach = 1500
+const curseSeconds = 4
+const safeSeconds = 5
+
+/** Every hider shows through walls this long, and more often at the end. */
+const revealSeconds = 3
+const lastMinute = 60
+
+/** shownAt tells whether they show with so many seconds left. */
+function shownAt(left: number): boolean {
+  const every = left > lastMinute ? 60 : 20
+  const sinceMark = every - (left % every)
+  const started = settings.seekSeconds - left >= every
+  return started && left > 0 && sinceMark % every < revealSeconds
+}
+
+/** smokeRest closes the smoke for so long before a reveal, or it would hide. */
+const smokeRest = 7
+
+function smokeClosed(left: number): boolean {
+  for (let ahead = 0; ahead <= smokeRest; ahead++) {
+    if (shownAt(left - ahead)) return true
+  }
+  return false
+}
+
+/** The ability keys of a hero, by slot. */
+const hiderHero = 'hero_haze'
+const hunterHero = 'hero_bebop'
+const smokeSlot = 1
+const bombSlot = 1
+const hookSlot = 2
+
+/**
+ * uses are the ability slots a side may use, with the setting that holds the
+ * cooldown, or undefined for the game's own. The other keys are blocked.
+ */
+type Uses = ReadonlyMap<number, 'smoke' | 'bomb' | 'hook' | undefined>
+const hiderUses: Uses = new Map([[smokeSlot, 'smoke']])
+const hunterUses: Uses = new Map([
+  [0, undefined],
+  [bombSlot, 'bomb'],
+  [hookSlot, 'hook'],
+])
+
+const itemButtons =
+  Buttons.item1 | Buttons.item2 | Buttons.item3 | Buttons.item4 | Buttons.parry
+const hiderBlocked =
+  itemButtons | Buttons.ability1 | Buttons.ability3 | Buttons.ultimate
+const hunterBlocked = itemButtons | Buttons.ultimate
+
+/** Team numbers: the hunters are one side, so a punch finds an enemy. */
+const hiderTeam = 2
+const hunterTeam = 3
+
+const hunterStates = [
+  'MODIFIER_STATE_SHOOTING_DISABLED',
+  'MODIFIER_STATE_ITEMS_DISABLED',
+  'MODIFIER_STATE_INFINITE_STAMINA',
+]
+const hiderStates = [
+  'MODIFIER_STATE_SHOOTING_DISABLED',
+  'MODIFIER_STATE_ITEMS_DISABLED',
+  'MODIFIER_STATE_MELEE_DISABLED',
+]
+const seenStates = [
+  'MODIFIER_STATE_GLOW_THROUGH_WALLS_TO_ENEMY',
+  'MODIFIER_STATE_VISIBLE_TO_ENEMY',
+]
+
+/** watcherButtons would switch a caught player's view to someone hiding. */
+const watcherButtons =
+  Buttons.specNext |
+  Buttons.specPrev |
+  Buttons.specMode |
+  Buttons.specToggleTeam
+
+interface Hunter {
+  readonly key: string
+  readonly player: Player
+  readonly home: Home
+  caught: number
+  /** hook is the hook's entity, whose damage catches nobody. */
+  hook: number | undefined
+  /** frozen and safe are the seconds left of a curse and of the rest after. */
+  frozen: number
+  safe: number
+}
+
+interface Hider {
+  readonly key: string
+  readonly name: string
+  readonly player: Player
+  readonly home: Home
+  cursed: boolean
+  outside: number
+  /** out is the seconds since the hider was caught, or undefined before. */
+  out: number | undefined
+  /** watching is the hunter's entity the caught hider's camera is on. */
+  watching: number | undefined
+  tries: number
+  /** blocked are the buttons withheld from the hider now. */
+  blocked: bigint
+}
+
+/** Home is the hero and team a player had before the round. */
+interface Home {
+  readonly hero: number
+  readonly team: number
+}
+
+interface Round {
+  phase: 'move' | 'hide' | 'seek'
+  left: number
+  hunters: Hunter[]
+  hiders: Hider[]
+  /** hits are the hiders struck since the last frame, with the hunter. */
+  hits: { hider: Hider; hunter: Hunter }[]
+  /** waited is the seconds spent waiting for heroes, and asked the calls. */
+  waited: number
+  asked: number
+}
+
+let round: Round | undefined
+
+/** used is true once a round cleared this map of its guardians. */
+let used = false
+
+/** hunted holds who has hunted, so the next round takes others. */
+const hunted = new Set<string>()
+
+/** restore is what is left to put back after a round, by seconds to wait. */
+let restore: { wait: number; run: () => void } | undefined
+
+export function hiding(): boolean {
+  return round !== undefined
+}
+
+/** mapUsed says whether the next match needs the map loaded again. */
+export function mapUsed(): boolean {
+  return used
+}
+
+function everyone(text: string): void {
+  for (const { player, bot } of players()) {
+    if (!bot) player.chat(text)
+  }
+}
+
+function announce(player: Player, title: string, text: string): void {
+  if (players().some((who) => who.player.slot === player.slot && !who.bot)) {
+    player.announce(title, text)
+  }
+}
+
+function clock(seconds: number): string {
+  const whole = Math.max(0, Math.ceil(seconds))
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
+}
+
+function shuffled<T>(list: readonly T[]): T[] {
+  return list
+    .map((item) => ({ item, luck: Math.random() }))
+    .sort((a, b) => a.luck - b.luck)
+    .map(({ item }) => item)
+}
+
+function homeOf(player: Player): Home {
+  const pawn = player.pawn()
+  return { hero: pawn?.hero ?? 0, team: pawn?.team ?? 0 }
+}
+
+/** teamTries is how often a refused side is asked for again. */
+const teamTries = 4
+
+/** heroSeconds is the longest wait for everyone's new hero to appear. */
+const heroSeconds = 12
+
+/** pickHunters takes people who have not hunted yet, and bots only at need. */
+function pickHunters(list: readonly Connection[], count: number): Connection[] {
+  const fresh = (who: Connection) => !hunted.has(keyOf(who))
+  if (!list.some((who) => !who.bot && fresh(who))) hunted.clear()
+  const rank = (who: Connection) => (who.bot ? 2 : fresh(who) ? 0 : 1)
+  return shuffled(list)
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, count)
+}
+
+/**
+ * startHide starts a round, or says why it cannot. The role puts the host on
+ * one side; without it chance decides.
+ */
+export function startHide(
+  host: Player,
+  role?: 'hunter' | 'hider',
+): string | undefined {
+  if (round !== undefined) return 'Прятки уже идут.'
+  if (restore !== undefined) return 'Подожди пару секунд, возвращаю героев.'
+  if (!gateClosed()) return 'Матч уже идёт. Сначала /new, потом прятки.'
+  const spot = survey() ? starSpot() : undefined
+  if (spot === undefined) {
+    return 'Не нашла центр карты. Встань в центре и напиши /center.'
+  }
+  const list = players().filter((who) => {
+    const pawn = who.player.pawn()
+    return !who.away && pawn !== undefined && pawn.hero !== 0 && pawn.health > 0
+  })
+  if (list.length < 2) return 'Нужно хотя бы два игрока. Для пробы: /прятки боты 3'
+
+  const count = Math.min(settings.hunters, list.length - 1)
+  const me = list.find((who) => who.player.slot === host.slot)
+  const others = list.filter((who) => role === undefined || who !== me)
+  let chosen = pickHunters(others, count)
+  if (role === 'hunter' && me !== undefined) {
+    chosen = [me, ...chosen.slice(0, count - 1)]
+  }
+  for (const who of chosen) hunted.add(keyOf(who))
+
+  round = {
+    phase: 'move',
+    left: heroSeconds,
+    hunters: chosen.map((who) => ({
+      key: keyOf(who),
+      player: who.player,
+      home: homeOf(who.player),
+      caught: 0,
+      hook: undefined,
+      frozen: 0,
+      safe: 0,
+    })),
+    hiders: list
+      .filter((who) => !chosen.includes(who))
+      .map((who) => ({
+        key: keyOf(who),
+        name: who.name,
+        player: who.player,
+        home: homeOf(who.player),
+        cursed: false,
+        outside: 0,
+        out: undefined,
+        watching: undefined,
+        tries: 0,
+        blocked: 0n,
+      })),
+    hits: [],
+    waited: 0,
+    asked: 0,
+  }
+  used = true
+  setGateNews(false)
+  clearMap()
+  watchInput(Buttons.reload)
+  set('citadel_allow_duplicate_heroes', true)
+
+  // The hunters ride the ziplines from their base. Without creeps no lane
+  // moves on, so every node is theirs, which also keeps the hiders off.
+  const lines = runCommand('citadel_zipline_capture_all', `${hunterTeam}`)
+  log('ziplines for the hunters:', lines ? 'ok' : 'refused')
+
+  askForHeroes(round)
+  log(`hide and seek: ${round.hunters.length} hunt, ${round.hiders.length} hide`)
+  return undefined
+}
+
+function facing(player: Player) {
+  return player.pawn()?.eyeAngles ?? { pitch: 0, yaw: 0, roll: 0 }
+}
+
+function heroId(name: string): number | undefined {
+  return heroes.find((hero) => hero.name === name)?.id
+}
+
+/** sides lists everyone with the hero and the team the round gives them. */
+function sides(now: Round) {
+  return [
+    ...now.hunters.map(({ player }) => ({
+      player,
+      hero: hunterHero,
+      team: hunterTeam,
+    })),
+    ...now.hiders.map(({ player }) => ({
+      player,
+      hero: hiderHero,
+      team: hiderTeam,
+    })),
+  ]
+}
+
+/** ready tells whether a player lives as the hero the round gave them. */
+function ready(player: Player, hero: string): boolean {
+  const pawn = player.pawn()
+  return pawn !== undefined && pawn.health > 0 && pawn.hero === heroId(hero)
+}
+
+/**
+ * askForHeroes gives everyone who lacks it their hero, who appears at the
+ * team's own base. A side that refuses a seventh player leaves them on
+ * their old team, where the round goes on as a free for all.
+ */
+function askForHeroes(now: Round): void {
+  now.asked++
+  for (const { player, hero, team } of sides(now)) {
+    const pawn = player.pawn()
+    if (ready(player, hero) && pawn?.team === team) continue
+    const old = pawn?.team
+    const wanted = now.asked > teamTries && (old === 2 || old === 3) ? old : team
+    if (ready(player, hero) && wanted === old) continue
+    player.selectHero(hero, wanted)
+  }
+}
+
+/** tickHeroes waits for the heroes, and reports when the round may begin. */
+function tickHeroes(now: Round, dt: number): boolean {
+  now.waited += dt
+  const missing = sides(now).filter(
+    ({ player, hero, team }) =>
+      !ready(player, hero) ||
+      (now.asked <= teamTries && player.pawn()?.team !== team),
+  )
+  if (missing.length === 0) return true
+  if (now.waited >= 1.5) {
+    now.waited = 0
+    askForHeroes(now)
+  }
+  return false
+}
+
+/** prepare opens the abilities a side may use and closes the others. */
+function prepare(player: Player, uses: Uses): void {
+  for (const { name, slot } of player.abilities()) {
+    if (slot < 0 || slot > 3) continue
+    const setting = uses.get(slot)
+    player.setAbility({
+      ability: name,
+      upgrades: uses.has(slot) ? 1 : 0,
+      ...(setting !== undefined && { cooldown: settings[setting] }),
+    })
+  }
+}
+
+/** hunterBase is where the hunters' side spawns. */
+function hunterBase(): Vector | undefined {
+  const spawn = findEntities('info_team_spawn').find(
+    (entity) =>
+      readField(entity, 'CBaseEntity', 'm_iTeamNum', 'uint8') === hunterTeam,
+  )
+  return spawn === undefined ? undefined : entityPosition(spawn)?.position
+}
+
+/** beginHiding puts everyone in place once the heroes are there. */
+function beginHiding(now: Round, spot: Vector): void {
+  now.phase = 'hide'
+  now.left = settings.hideSeconds
+  setRespawnDelay(3600)
+  const off = sides(now).filter(({ player, team }) => player.pawn()?.team !== team)
+  const strange = sides(now).filter(({ player, hero }) => !ready(player, hero))
+
+  // Should the game refuse a side of more than six, everyone is an enemy.
+  if (off.length > 0) setFreeForAll(true)
+  log(`hide and seek begins: ${off.length} on the wrong team, ${strange.length} without the hero`)
+  for (const hunter of now.hunters) {
+    const { player } = hunter
+    prepare(player, hunterUses)
+    hunter.hook = player.abilities().find(({ slot }) => slot === hookSlot)?.entity
+    player.blockInput(hunterBlocked)
+    player.freeze(true)
+    announce(player, 'Ты ищешь', 'Кулак, апперкот и бомба ловят сразу, крюк только тянет')
+  }
+  now.hiders.forEach((hider, at) => {
+    const { player } = hider
+    prepare(player, hiderUses)
+    player.teleport(nearStar(at) ?? spot, facing(player))
+    announce(player, 'Прячься!', 'Дым даёт инвиз. R рядом с ищущим: он замрёт на 4 секунды')
+  })
+  const names = (player: Player | undefined) =>
+    player?.abilities().filter(({ slot }) => slot >= 0 && slot < 4).map(({ name }) => name).join(' ')
+  log('hunter abilities:', names(now.hunters[0]?.player))
+  log('hider abilities:', names(now.hiders[0]?.player))
+}
+
+function beginSeeking(now: Round): void {
+  now.phase = 'seek'
+  now.left = settings.seekSeconds
+  for (const { player } of now.hunters) player.freeze(false)
+  everyone('Ищущие выехали с базы!')
+}
+
+/** alive are the hiders nobody has caught yet. */
+function alive(now: Round): Hider[] {
+  return now.hiders.filter(({ out }) => out === undefined)
+}
+
+/** catchHider puts one hider out, by a hunter's punch or by the circle. */
+function catchHider(now: Round, hider: Hider, by: Hunter | undefined): void {
+  if (hider.out !== undefined) return
+  hider.out = 0
+  if (by !== undefined) by.caught++
+  hidePanel(hider.player.slot)
+  const pawn = hider.player.pawn()
+  if (pawn !== undefined) {
+    doom(pawn.entity)
+    hider.player.kill()
+  }
+  const hunter = players().find((who) => who.player.slot === by?.player.slot)
+  const how = hunter === undefined ? 'вне круга' : `ищет ${hunter.name}`
+  everyone(`Попался: ${hider.name} (${how}). Прячутся ещё: ${alive(now).length}.`)
+  announce(hider.player, 'Тебя поймали', 'До конца раунда ты смотришь')
+}
+
+onMelee(({ attackerPlayer, hits }) => {
+  if (round?.phase !== 'seek') return
+  const hunter = round.hunters.find(
+    ({ player }) => player.slot === attackerPlayer.slot,
+  )
+  if (hunter === undefined) return
+  for (const hider of alive(round)) {
+    const pawn = hider.player.pawn()
+    if (pawn !== undefined && hits.includes(pawn.entity)) {
+      catchHider(round, hider, hunter)
+    }
+  }
+})
+
+function isHook(entity: number): boolean {
+  const found = entity === 0 ? undefined : entityClass(entity)
+  return /hook/i.test(`${found?.className} ${found?.designerName}`)
+}
+
+// Whatever a hunter hits a hider with catches them, but not the hook. The
+// catch waits for the next frame, because it kills and this runs inside a hit.
+watchHits((hit: DamageEvent) => {
+  if (round?.phase !== 'seek') return
+  const hunter = round.hunters.find(
+    ({ player }) => player.pawn()?.entity === hit.attacker,
+  )
+  if (hunter === undefined) return
+  if (hit.ability !== 0 && hit.ability === hunter.hook) return
+  if (isHook(hit.inflictor)) return
+  const hider = alive(round).find(
+    ({ player }) => player.pawn()?.entity === hit.victim,
+  )
+  if (hider !== undefined) round.hits.push({ hider, hunter })
+})
+
+onInput((player, pressed) => {
+  if ((pressed & Buttons.reload) !== 0n) curse(player)
+})
+
+/** curse stops the nearest hunter in reach, once a round for each hider. */
+export function curse(player: Player): void {
+  if (round?.phase !== 'seek') return
+  const hider = alive(round).find((each) => each.player.slot === player.slot)
+  const from = player.pawn()?.position
+  if (hider === undefined || hider.cursed || from === undefined) return
+  let best: Hunter | undefined
+  let nearest = curseReach
+  for (const hunter of round.hunters) {
+    const at = hunter.player.pawn()?.position
+    if (at === undefined || hunter.frozen > 0 || hunter.safe > 0) continue
+    const far = Math.hypot(at.x - from.x, at.y - from.y, at.z - from.z)
+    if (far <= nearest) {
+      nearest = far
+      best = hunter
+    }
+  }
+  if (best === undefined) {
+    player.chat('Рядом нет ищущего, курса осталась у тебя.')
+    return
+  }
+  hider.cursed = true
+  best.frozen = curseSeconds
+  best.player.freeze(true)
+  announce(best.player, 'Курса!', 'Ты стоишь 4 секунды')
+  announce(player, 'Курса сработала', 'Беги!')
+}
+
+/** tickHide moves the round on by dt seconds. */
+export function tickHide(dt: number): void {
+  if (restore !== undefined) {
+    restore.wait -= dt
+    if (restore.wait <= 0) {
+      const { run } = restore
+      restore = undefined
+      run()
+    }
+    return
+  }
+  if (round === undefined) return
+  const now = round
+  const spot = starSpot()
+  if (spot === undefined) return
+  raiseBorder(spot, settings.radius)
+  tickBorder()
+
+  // Whoever left the server is out of the round, and so is a lost hero.
+  const here = new Set(
+    players().flatMap((who) => (who.away ? [] : `${who.player.slot} ${keyOf(who)}`)),
+  )
+  const present = (each: Hunter | Hider) =>
+    here.has(`${each.player.slot} ${each.key}`)
+  now.hunters = now.hunters.filter(present)
+  now.hiders = now.hiders.filter(present)
+
+  now.left -= dt
+  if (now.left <= 0) {
+    if (now.phase === 'move') beginHiding(now, spot)
+    else if (now.phase === 'hide') beginSeeking(now)
+    else {
+      finish(now)
+      return
+    }
+  }
+  if (now.phase === 'move') {
+    if (tickHeroes(now, dt)) beginHiding(now, spot)
+    return
+  }
+  for (const { hider, hunter } of now.hits.splice(0)) {
+    catchHider(now, hider, hunter)
+  }
+  if (now.hunters.length === 0) {
+    finish(now)
+    return
+  }
+
+  for (const hunter of now.hunters) tickHunter(now, hunter, dt)
+  for (const hider of now.hiders) tickHider(now, hider, spot, dt)
+  if (alive(now).length === 0) {
+    finish(now)
+    return
+  }
+  holdStates(now)
+  showPanels(now)
+}
+
+function tickHunter(now: Round, hunter: Hunter, dt: number): void {
+  if (now.phase !== 'seek') return
+  hunter.safe = Math.max(0, hunter.safe - dt)
+  if (hunter.frozen <= 0) return
+  hunter.frozen -= dt
+  if (hunter.frozen > 0) return
+  hunter.player.freeze(false)
+  hunter.safe = safeSeconds
+}
+
+function tickHider(now: Round, hider: Hider, spot: Vector, dt: number): void {
+  if (hider.out !== undefined) {
+    hider.out += dt
+    tickCaught(now, hider)
+    return
+  }
+  const pawn = hider.player.pawn()
+  if (pawn === undefined || pawn.health <= 0) {
+    catchHider(now, hider, undefined)
+    return
+  }
+  // A hero who appears anew comes back at full size.
+  if (settings.size !== 100) resize(pawn.entity, settings.size / 100)
+  const { x, y } = pawn.position
+  // Riding a zipline counts as leaving the circle.
+  const riding = modifierState(pawn.entity, 'MODIFIER_STATE_USING_ZIPLINE')
+  if (!riding && Math.hypot(x - spot.x, y - spot.y) <= settings.radius) {
+    hider.outside = 0
+    blockHider(now, hider)
+    return
+  }
+  hider.outside += dt
+  if (hider.outside >= outsideSeconds) catchHider(now, hider, undefined)
+}
+
+/** blockHider keeps the smoke closed shortly before and during a reveal. */
+function blockHider(now: Round, hider: Hider): void {
+  const closed = now.phase === 'seek' && smokeClosed(now.left)
+  const buttons = closed ? hiderBlocked | Buttons.ability2 : hiderBlocked
+  if (hider.blocked === buttons) return
+  if (hider.player.blockInput(buttons)) hider.blocked = buttons
+}
+
+/** tickCaught keeps a caught hider dead and their camera on a hunter. */
+function tickCaught(now: Round, hider: Hider): void {
+  const pawn = hider.player.pawn()
+  if (pawn !== undefined && pawn.health > 0) {
+    // A second of grace for the kill to land, then try it again.
+    if ((hider.out ?? 0) < 1) return
+    hider.out = 0
+    hider.watching = undefined
+    hider.tries++
+    if (hider.tries < 3) {
+      doom(pawn.entity)
+      hider.player.kill()
+      return
+    }
+    // A hero who will not die waits at the hunters' base, out of the way.
+    const base = hunterBase()
+    if (base !== undefined) hider.player.teleport(base, pawn.eyeAngles)
+    hider.player.freeze(true)
+    if (hider.tries === 3) log(`${hider.name} does not die, parked at the base`)
+    return
+  }
+  if ((hider.out ?? 0) < 1.5) return
+  const targets = now.hunters.flatMap(({ player }) => player.pawn()?.entity ?? [])
+  const [first] = targets
+  if (first === undefined) return
+  if (hider.watching !== undefined && targets.includes(hider.watching)) return
+  hider.player.blockInput(watcherButtons)
+  const taken = hider.player.watch(first, true)
+  if (hider.watching === undefined) {
+    log(`${hider.name} watches a hunter:`, taken ? 'ok' : 'refused')
+  }
+  hider.watching = first
+}
+
+function holdStates(now: Round): void {
+  const states = new Map<number, readonly string[]>()
+  for (const { player } of now.hunters) {
+    const pawn = player.pawn()
+    if (pawn !== undefined) states.set(pawn.entity, hunterStates)
+  }
+  const seen = now.phase === 'seek' && shownAt(now.left)
+  for (const { player } of alive(now)) {
+    const pawn = player.pawn()
+    if (pawn === undefined) continue
+    states.set(pawn.entity, seen ? [...hiderStates, ...seenStates] : hiderStates)
+  }
+  want('hide', states)
+}
+
+function showPanels(now: Round): void {
+  const seeking = now.phase === 'seek'
+  const time = clock(now.left)
+  const hidden = alive(now).length
+  for (const who of players()) {
+    if (who.bot) continue
+    const { slot } = who.player
+    const hunter = now.hunters.find(({ player }) => player.slot === slot)
+    const hider = alive(now).find(({ player }) => player.slot === slot)
+    if (hunter !== undefined) {
+      showPanel(
+        who,
+        !seeking
+          ? `Ты ищешь\nСтарт через ${time}`
+          : `${hunter.frozen > 0 ? `КУРСА: ${Math.ceil(hunter.frozen)}\n` : ''}Осталось ${time}\nПрячутся ${hidden}\nПоймано тобой ${hunter.caught}`,
+      )
+    } else if (hider !== undefined) {
+      const back =
+        hider.outside > 0
+          ? `ВЕРНИСЬ В КРУГ: ${Math.ceil(outsideSeconds - hider.outside)}\n`
+          : ''
+      showPanel(
+        who,
+        !seeking
+          ? `${back}Прячься: ${time}`
+          : `${back}${shownAt(now.left) ? 'ТЕБЯ ВИДНО!\n' : ''}Осталось ${time}\n${smokeClosed(now.left) && !shownAt(now.left) ? 'Сейчас всех подсветит\n' : ''}${hider.cursed ? 'Курса потрачена' : 'R: курса готова'}`,
+      )
+    }
+  }
+}
+
+/** finish gives the points and ends the round. */
+function finish(now: Round): void {
+  const survivors = alive(now)
+  const most = Math.max(0, ...now.hunters.map(({ caught }) => caught))
+  const winners =
+    survivors.length === 0
+      ? now.hunters
+      : [...survivors, ...now.hunters.filter(({ caught }) => caught > 0 && caught === most)]
+  const names: string[] = []
+  for (const { player } of winners) {
+    const who = players().find((each) => each.player.slot === player.slot)
+    if (who === undefined) continue
+    names.push(who.name)
+    if (!who.bot) addPoint(who)
+  }
+  const title = survivors.length === 0 ? 'Поймали всех!' : 'Прятки окончены'
+  for (const { player, bot } of players()) {
+    if (!bot) player.announce(title, `+1 очко: ${names.join(', ') || 'никому'}`)
+  }
+  everyone(`${title} +1 очко: ${names.join(', ') || 'никому'}.`)
+  endHide()
+}
+
+/** endHide ends the round without points and brings everyone back. */
+export function endHide(): void {
+  if (round === undefined) return
+  const { hunters, hiders } = round
+  round = undefined
+  want('hide', new Map())
+  dropBorder()
+  hidePanel()
+  watchInput(0n)
+  clearDoomed()
+  restoreSizes()
+  for (const { player } of [...hunters, ...hiders]) {
+    player.freeze(false)
+    player.blockInput(0n)
+  }
+  setFreeForAll(false)
+
+  // Everyone gets their own hero and team back; the caught ones too.
+  setRespawnDelay()
+  const all = [...hunters, ...hiders]
+  for (const { player } of hiders) player.unwatch()
+  const giveBack = () => {
+    for (const { player, home } of all) {
+      const pawn = player.pawn()
+      if (home.hero === 0 || (pawn?.hero === home.hero && pawn.team === home.team)) {
+        continue
+      }
+      player.selectHero(home.hero, home.team)
+    }
+  }
+  giveBack()
+  restore = {
+    wait: 4,
+    run: () => {
+      giveBack()
+      for (const { player } of all) {
+        if ((player.pawn()?.health ?? 1) <= 0) player.respawn()
+      }
+      set('citadel_allow_duplicate_heroes', false)
+      setGateNews(true)
+    },
+  }
+}
+
+/** resetHide forgets the round when a new map loads. */
+export function resetHide(): void {
+  if (round !== undefined || restore !== undefined) {
+    watchInput(0n)
+    setRespawnDelay()
+    setFreeForAll(false)
+    set('citadel_allow_duplicate_heroes', false)
+    for (const { player } of players()) {
+      player.freeze(false)
+      player.blockInput(0n)
+    }
+  }
+  round = undefined
+  restore = undefined
+  used = false
+  setGateNews(true)
+}
+
+/** fillWithBots adds bots, who stand still, to try a round alone. */
+export function fillWithBots(count: number): number {
+  let added = 0
+  for (const { name: hero } of shuffled(heroes)) {
+    if (added >= count) break
+    const name = `Бот ${players().filter((who) => who.bot).length + 1}`
+    if (addBot({ name, team: hiderTeam, hero }) !== undefined) added++
+  }
+  return added
+}
+
+export function dropBots(): void {
+  for (const { player, bot } of [...players()]) {
+    if (bot) player.removeBot()
+  }
+}

@@ -12,6 +12,14 @@ let sinceNews = 0
 /** watched is the seconds since the gate opened, until its one log line. */
 let watched: number | undefined
 
+/** news is false while hide and seek runs behind the closed gate. */
+let news = true
+
+export function setGateNews(wanted: boolean): void {
+  news = wanted
+  sinceNews = 0
+}
+
 export function gateClosed(): boolean {
   return closed
 }
@@ -45,7 +53,7 @@ export function tickGate(dt: number): void {
     watched = undefined
     report('a minute after /go')
   }
-  if (!closed) return
+  if (!closed || !news) return
   sinceNews += dt
   if (sinceNews < 30) return
   sinceNews = 0

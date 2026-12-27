@@ -1,7 +1,7 @@
 // points turns the points a player won in the earlier games into starting
 // bonuses. Every point is worth about 1600 souls, whichever bonus it becomes,
 // so players with equal points start equally strong.
-import { players, type Connection } from 'modlock'
+import { players, readFile, writeFile, type Connection } from 'modlock'
 
 import { setPerks } from './effects'
 import { giveOneOf } from './items'
@@ -37,6 +37,35 @@ interface Account {
 
 const accounts = new Map<string, Account>()
 
+/** pointsFile keeps the points when the server starts again. */
+const pointsFile = 'points.txt'
+
+/** loadPoints reads the points an earlier server saved. */
+export function loadPoints(): void {
+  for (const line of (readFile(pointsFile) ?? '').split('\n')) {
+    const match = /^(\S+) (\d+)$/.exec(line.trim())
+    const [, key, points] = match ?? []
+    if (key === undefined || points === undefined || accounts.has(key)) continue
+    accounts.set(key, {
+      points: Math.min(maxPoints, Number(points)),
+      granted: 0,
+      stats: 0,
+      bag: [],
+    })
+  }
+}
+
+function savePoints(): void {
+  const lines = [...accounts].map(([key, { points }]) => `${key} ${points}\n`)
+  writeFile(pointsFile, lines.join(''))
+}
+
+/** clearPoints sets everyone back to zero, such as after a rehearsal. */
+export function clearPoints(): void {
+  for (const account of accounts.values()) account.points = 0
+  savePoints()
+}
+
 /** keyOf names a person, so a reconnect keeps their points. */
 export function keyOf(who: Connection): string {
   return who.steamId === 0n ? `slot${who.player.slot}` : `${who.steamId}`
@@ -52,6 +81,12 @@ export function setPoints(who: Connection, points: number): void {
   else {
     accounts.set(keyOf(who), { points, granted: 0, stats: 0, bag: [] })
   }
+  savePoints()
+}
+
+/** addPoint gives a player one more point. */
+export function addPoint(who: Connection): void {
+  setPoints(who, Math.min(maxPoints, pointsOf(who) + 1))
 }
 
 /** grant gives the bonuses a living player is still owed, and lists them. */

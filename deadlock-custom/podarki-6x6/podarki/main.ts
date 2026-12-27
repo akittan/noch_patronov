@@ -7,6 +7,7 @@
 //   /points NAME N      set a player's points; without words, list everyone's
 //   /go                 let the match begin, give the starting bonuses, start the gifts and the hunt
 //   /go без             the same without the Star, gifts and bonuses: only troubles
+//   /hide               start a round of hide and seek; see hideCommand
 //   /new                load the map again for the next match
 //   /stop               stop the gifts, the hunt and a running trouble
 //   /trouble NAME       start a trouble for everyone; without a name, list them
@@ -36,14 +37,28 @@ import { cards, type Card } from './cards'
 import { forget, tick } from './effects'
 import { chooseSpot, forgetField, survey } from './field'
 import { closeGate, openGate, tickGate } from './gate'
+import {
+  curse,
+  dropBots,
+  endHide,
+  fillWithBots,
+  hiding,
+  mapUsed,
+  resetHide,
+  settings,
+  startHide,
+  tickHide,
+} from './hide'
 import { forgetHolds } from './holds'
 import { hostSteamIds } from './hosts'
 import { nextMatch, rememberMap, tickMatches } from './matches'
 import { hidePanel } from './panel'
 import {
   applyStats,
+  clearPoints,
   grant,
   keyOf,
+  loadPoints,
   maxPoints,
   newMatch,
   pointsOf,
@@ -199,6 +214,11 @@ function points(host: Player, args: string): void {
     host.chat(list.map((each) => `${each.name}: ${pointsOf(each)}`).join(', '))
     return
   }
+  if (args.trim().toLowerCase() === 'сброс') {
+    clearPoints()
+    host.chat('Очки у всех обнулены.')
+    return
+  }
   const match = /^(.*\S)\s+(\d+)$/.exec(args)
   const count = Number(match?.[2])
   if (match === null || count > maxPoints) {
@@ -221,6 +241,14 @@ hostCommand('go', (host, args) => {
   const word = args.trim().toLowerCase()
   if (word !== '' && !plainWords.includes(word)) {
     host.chat('Есть /go со Звездой и подарками и /go без, там только беды.')
+    return
+  }
+  if (hiding()) {
+    host.chat('Идут прятки. Закончить их: /прятки стоп')
+    return
+  }
+  if (mapUsed()) {
+    host.chat('После пряток сначала /new: карта вернёт башни и стражей.')
     return
   }
   if (word !== '') {
@@ -254,6 +282,10 @@ function halt(): void {
 }
 
 hostCommand('stop', () => {
+  if (hiding()) {
+    stopHide()
+    return
+  }
   const plain = playing === 'plain'
   halt()
   everyone(
@@ -262,6 +294,133 @@ hostCommand('stop', () => {
       : 'Пауза: мешок закрыт, Звезда спрятана. Счёт сохранён.',
   )
 })
+
+function stopHide(): void {
+  endHide()
+  everyone('Прятки остановлены, очков за раунд нет.')
+}
+
+/** hideNumbers are the settings the host may change, with their limits. */
+const hideNumbers: Record<
+  string,
+  { least: number; most: number; set: (value: number) => string }
+> = {
+  ищут: {
+    least: 1,
+    most: 6,
+    set: (value) => {
+      settings.hunters = value
+      return `Ищущих: ${value}.`
+    },
+  },
+  круг: {
+    least: 1000,
+    most: 7000,
+    set: (value) => {
+      settings.radius = value
+      return `Радиус круга в прятках: ${value}.`
+    },
+  },
+  спрятаться: {
+    least: 10,
+    most: 180,
+    set: (value) => {
+      settings.hideSeconds = value
+      return `Прятаться: ${value} с.`
+    },
+  },
+  поиск: {
+    least: 1,
+    most: 15,
+    set: (value) => {
+      settings.seekSeconds = value * 60
+      return `Искать: ${value} мин.`
+    },
+  },
+  размер: {
+    least: 25,
+    most: 100,
+    set: (value) => {
+      settings.size = value
+      return `Размер прячущихся: ${value}%.`
+    },
+  },
+  инвиз: {
+    least: 1,
+    most: 120,
+    set: (value) => {
+      settings.smoke = value
+      return `Инвиз раз в ${value} с.`
+    },
+  },
+  бомба: {
+    least: 1,
+    most: 120,
+    set: (value) => {
+      settings.bomb = value
+      return `Бомба раз в ${value} с.`
+    },
+  },
+  крюк: {
+    least: 1,
+    most: 120,
+    set: (value) => {
+      settings.hook = value
+      return `Крюк раз в ${value} с.`
+    },
+  },
+  боты: {
+    least: 0,
+    most: 11,
+    set: (value) => {
+      if (value === 0) {
+        dropBots()
+        return 'Боты убраны.'
+      }
+      return `Ботов добавлено: ${fillWithBots(value)}. Когда появятся, напиши /прятки ищу.`
+    },
+  },
+}
+
+/**
+ * hideCommand starts a round without words, puts the host on one side with
+ * «ищу» or «прячусь», ends it with «стоп», or changes a number between rounds.
+ */
+function hideCommand(host: Player, args: string): void {
+  const [word = '', number = ''] = args.trim().toLowerCase().split(/\s+/)
+  const roles = { '': undefined, ищу: 'hunter', прячусь: 'hider' } as const
+  if (word === 'стоп') {
+    if (hiding()) stopHide()
+    return
+  }
+  if (word in roles) {
+    const problem = startHide(host, roles[word as keyof typeof roles])
+    if (problem !== undefined) host.chat(problem)
+    return
+  }
+  const setting = hideNumbers[word]
+  const value = Number(number)
+  if (
+    setting === undefined ||
+    number === '' ||
+    !Number.isInteger(value) ||
+    value < setting.least ||
+    value > setting.most
+  ) {
+    host.chat(
+      setting === undefined
+        ? 'Есть /прятки, /прятки ищу, прячусь, стоп, ищут 3, круг 3500, спрятаться 60, поиск 4, размер 50, инвиз 45, бомба 20, крюк 11, боты 3.'
+        : `Напиши число от ${setting.least} до ${setting.most}, например: /прятки ${word} ${setting.least}`,
+    )
+    return
+  }
+  if (hiding()) host.chat('Сначала закончи раунд: /прятки стоп')
+  else host.chat(setting.set(value))
+}
+hostCommand('hide', hideCommand)
+hostCommand('прятки', hideCommand)
+
+command('курса', (player) => curse(player))
 
 hostCommand('new', (host) => {
   everyone('Загружаю новый матч, не выходите.')
@@ -330,6 +489,7 @@ hostCommand('host', (host, args) => {
 })
 
 onStart(() => {
+  loadPoints()
   precache({ resources: beaconResources })
 })
 
@@ -355,6 +515,7 @@ onWorld((map) => {
   forgetField()
   resetStar()
   resetTroubles()
+  resetHide()
   skipOldVote()
   forget()
   applyStats()
@@ -367,6 +528,7 @@ onFrame(({ timeSeconds }) => {
   tickGate(dt)
   tickStar(dt)
   tickTrouble(dt)
+  tickHide(dt)
   tickMatches(dt)
   if (now - lastTick < 0.5 && now >= lastTick) return
   lastTick = now
