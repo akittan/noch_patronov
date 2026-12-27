@@ -38,6 +38,7 @@ import { forget, tick } from './effects'
 import { chooseSpot, forgetField, survey } from './field'
 import { closeGate, openGate, tickGate } from './gate'
 import {
+  choosePair,
   curse,
   dropBots,
   endHide,
@@ -369,6 +370,22 @@ const hideNumbers: Record<
       return `Крюк раз в ${value} с.`
     },
   },
+  подушка: {
+    least: 1,
+    most: 120,
+    set: (value) => {
+      settings.pillow = value
+      return `Подушка раз в ${value} с.`
+    },
+  },
+  граната: {
+    least: 1,
+    most: 120,
+    set: (value) => {
+      settings.grenade = value
+      return `Граната раз в ${value} с.`
+    },
+  },
   боты: {
     least: 0,
     most: 11,
@@ -398,6 +415,11 @@ function hideCommand(host: Player, args: string): void {
     if (problem !== undefined) host.chat(problem)
     return
   }
+  const pair = choosePair(word)
+  if (pair !== undefined) {
+    host.chat(pair)
+    return
+  }
   const setting = hideNumbers[word]
   const value = Number(number)
   if (
@@ -409,7 +431,7 @@ function hideCommand(host: Player, args: string): void {
   ) {
     host.chat(
       setting === undefined
-        ? 'Есть /прятки, /прятки ищу, прячусь, стоп, ищут 3, круг 3500, спрятаться 60, поиск 4, размер 50, инвиз 45, бомба 20, крюк 11, боты 3.'
+        ? 'Есть /прятки, /прятки рем, хейз, ищу, прячусь, стоп, ищут 3, круг 3500, спрятаться 60, поиск 4, размер 50, инвиз 45, бомба 20, крюк 11, подушка 25, граната 20, боты 3.'
         : `Напиши число от ${setting.least} до ${setting.most}, например: /прятки ${word} ${setting.least}`,
     )
     return

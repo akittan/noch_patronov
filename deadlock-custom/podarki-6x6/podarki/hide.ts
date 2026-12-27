@@ -1,6 +1,7 @@
 // hide runs a round of hide and seek in a circle round the middle of the map.
-// A few hunters, all Bebop, wait at their base while the rest hide, all Haze.
-// Any blow but the hook catches a hider, who is out until the round ends and
+// A few hunters wait at their base while the rest hide. Each side plays one
+// hero: Rat King seeks Rem, who both fit the map's tunnels, or Bebop seeks a
+// small Haze. Any blow but Bebop's hook catches a hider, who is out until the round ends and
 // watches a hunter meanwhile. The
 // match gate stays closed all the while, so nothing in the round can hurt
 // anyone and no creeps come.
@@ -43,12 +44,14 @@ export const settings = {
   hideSeconds: 60,
   seekSeconds: 4 * 60,
   radius: 3500,
-  /** size is how big the hiders are, in percent of their own size. */
+  /** size is how big a hiding Haze is, in percent of her own size. */
   size: 50,
   /** Seconds between two uses of each ability. */
   smoke: 45,
   bomb: 20,
   hook: 11,
+  pillow: 25,
+  grenade: 20,
 }
 
 /** outsideSeconds is how long a hider may stay out of the circle. */
@@ -81,30 +84,97 @@ function smokeClosed(left: number): boolean {
   return false
 }
 
-/** The ability keys of a hero, by slot. */
-const hiderHero = 'hero_haze'
-const hunterHero = 'hero_bebop'
-const smokeSlot = 1
-const bombSlot = 1
-const hookSlot = 2
+type Cooldown = 'smoke' | 'bomb' | 'hook' | 'pillow' | 'grenade'
 
-/**
- * uses are the ability slots a side may use, with the setting that holds the
- * cooldown, or undefined for the game's own. The other keys are blocked.
- */
-type Uses = ReadonlyMap<number, 'smoke' | 'bomb' | 'hook' | undefined>
-const hiderUses: Uses = new Map([[smokeSlot, 'smoke']])
-const hunterUses: Uses = new Map([
-  [0, undefined],
-  [bombSlot, 'bomb'],
-  [hookSlot, 'hook'],
-])
+/** Side is the hero one side plays and what they may do. */
+interface Side {
+  readonly hero: string
+  /**
+   * uses are the ability slots left open, 0 to 3, with the setting that holds
+   * the cooldown, or undefined for the game's own. Other keys are blocked.
+   * Whatever a hero does without those keys stays, such as entering tunnels.
+   */
+  readonly uses: ReadonlyMap<number, Cooldown | undefined>
+  readonly text: string
+}
 
-const itemButtons =
-  Buttons.item1 | Buttons.item2 | Buttons.item3 | Buttons.item4 | Buttons.parry
-const hiderBlocked =
-  itemButtons | Buttons.ability1 | Buttons.ability3 | Buttons.ultimate
-const hunterBlocked = itemButtons | Buttons.ultimate
+interface Pair {
+  readonly names: readonly string[]
+  readonly title: string
+  readonly hider: Side
+  readonly hunter: Side
+  /** pulls is the hunter's slot that catches nobody. */
+  readonly pulls?: number
+  /** hides is the hider's slot that a reveal closes. */
+  readonly hides?: number
+  /** small makes the hiders as small as settings.size. */
+  readonly small: boolean
+}
+
+const pairs: readonly [Pair, Pair] = [
+  {
+    names: ['рем', 'rem'],
+    title: 'Rem против Rat King',
+    hider: {
+      hero: 'hero_familiar',
+      uses: new Map([[0, 'pillow']]),
+      text: 'Есть туннели и подушка. R рядом с ищущим: он замрёт на 4 секунды',
+    },
+    hunter: {
+      hero: 'hero_ratking',
+      uses: new Map([[0, 'grenade']]),
+      text: 'Удар и граната ловят сразу. Присядь у решётки, чтобы залезть в туннель',
+    },
+    small: false,
+  },
+  {
+    names: ['хейз', 'haze'],
+    title: 'Haze против Bebop',
+    hider: {
+      hero: 'hero_haze',
+      uses: new Map([[1, 'smoke']]),
+      text: 'Дым даёт инвиз. R рядом с ищущим: он замрёт на 4 секунды',
+    },
+    hunter: {
+      hero: 'hero_bebop',
+      uses: new Map<number, Cooldown | undefined>([
+        [0, undefined],
+        [1, 'bomb'],
+        [2, 'hook'],
+      ]),
+      text: 'Кулак, апперкот и бомба ловят сразу, крюк только тянет',
+    },
+    pulls: 2,
+    hides: 1,
+    small: true,
+  },
+]
+
+/** nextPair is the pair of the next round; they take turns. */
+let nextPair: Pair = pairs[0]
+
+/** choosePair sets the next round's heroes by name, and says which. */
+export function choosePair(name: string): string | undefined {
+  const pair = pairs.find(({ names }) => names.includes(name))
+  if (pair === undefined) return undefined
+  nextPair = pair
+  return `В следующем раунде ${pair.title}.`
+}
+
+const slotButtons = [
+  Buttons.ability1,
+  Buttons.ability2,
+  Buttons.ability3,
+  Buttons.ultimate,
+]
+
+/** blockedFor is every ability and item key a side may not press. */
+function blockedFor({ uses }: Side): bigint {
+  return slotButtons.reduce(
+    (all, button, slot) => (uses.has(slot) ? all : all | button),
+    Buttons.item1 | Buttons.item2 | Buttons.item3 | Buttons.item4 | Buttons.parry,
+  )
+}
 
 /** Team numbers: the hunters are one side, so a punch finds an enemy. */
 const hiderTeam = 2
@@ -167,6 +237,7 @@ interface Home {
 }
 
 interface Round {
+  readonly pair: Pair
   phase: 'move' | 'hide' | 'seek'
   left: number
   hunters: Hunter[]
@@ -274,6 +345,7 @@ export function startHide(
   for (const who of chosen) hunted.add(keyOf(who))
 
   round = {
+    pair: nextPair,
     phase: 'move',
     left: heroSeconds,
     hunters: chosen.map((who) => ({
@@ -304,6 +376,7 @@ export function startHide(
     asked: 0,
   }
   used = true
+  everyone(`Прятки: ${nextPair.title}. Раздаю героев.`)
   setGateNews(false)
   clearMap()
   watchInput(Buttons.reload)
@@ -332,12 +405,12 @@ function sides(now: Round) {
   return [
     ...now.hunters.map(({ player }) => ({
       player,
-      hero: hunterHero,
+      hero: now.pair.hunter.hero,
       team: hunterTeam,
     })),
     ...now.hiders.map(({ player }) => ({
       player,
-      hero: hiderHero,
+      hero: now.pair.hider.hero,
       team: hiderTeam,
     })),
   ]
@@ -383,7 +456,7 @@ function tickHeroes(now: Round, dt: number): boolean {
 }
 
 /** prepare opens the abilities a side may use and closes the others. */
-function prepare(player: Player, uses: Uses): void {
+function prepare(player: Player, { uses }: Side): void {
   for (const { name, slot } of player.abilities()) {
     if (slot < 0 || slot > 3) continue
     const setting = uses.get(slot)
@@ -406,6 +479,7 @@ function hunterBase(): Vector | undefined {
 
 /** beginHiding puts everyone in place once the heroes are there. */
 function beginHiding(now: Round, spot: Vector): void {
+  const { pair } = now
   now.phase = 'hide'
   now.left = settings.hideSeconds
   setRespawnDelay(3600)
@@ -417,17 +491,17 @@ function beginHiding(now: Round, spot: Vector): void {
   log(`hide and seek begins: ${off.length} on the wrong team, ${strange.length} without the hero`)
   for (const hunter of now.hunters) {
     const { player } = hunter
-    prepare(player, hunterUses)
-    hunter.hook = player.abilities().find(({ slot }) => slot === hookSlot)?.entity
-    player.blockInput(hunterBlocked)
+    prepare(player, pair.hunter)
+    hunter.hook = player.abilities().find(({ slot }) => slot === pair.pulls)?.entity
+    player.blockInput(blockedFor(pair.hunter))
     player.freeze(true)
-    announce(player, 'Ты ищешь', 'Кулак, апперкот и бомба ловят сразу, крюк только тянет')
+    announce(player, 'Ты ищешь', pair.hunter.text)
   }
   now.hiders.forEach((hider, at) => {
     const { player } = hider
-    prepare(player, hiderUses)
+    prepare(player, pair.hider)
     player.teleport(nearStar(at) ?? spot, facing(player))
-    announce(player, 'Прячься!', 'Дым даёт инвиз. R рядом с ищущим: он замрёт на 4 секунды')
+    announce(player, 'Прячься!', pair.hider.text)
   })
   const names = (player: Player | undefined) =>
     player?.abilities().filter(({ slot }) => slot >= 0 && slot < 4).map(({ name }) => name).join(' ')
@@ -611,7 +685,7 @@ function tickHider(now: Round, hider: Hider, spot: Vector, dt: number): void {
     return
   }
   // A hero who appears anew comes back at full size.
-  if (settings.size !== 100) resize(pawn.entity, settings.size / 100)
+  if (now.pair.small && settings.size !== 100) resize(pawn.entity, settings.size / 100)
   const { x, y } = pawn.position
   // Riding a zipline counts as leaving the circle.
   const riding = modifierState(pawn.entity, 'MODIFIER_STATE_USING_ZIPLINE')
@@ -626,8 +700,11 @@ function tickHider(now: Round, hider: Hider, spot: Vector, dt: number): void {
 
 /** blockHider keeps the smoke closed shortly before and during a reveal. */
 function blockHider(now: Round, hider: Hider): void {
+  const { hider: side, hides } = now.pair
   const closed = now.phase === 'seek' && smokeClosed(now.left)
-  const buttons = closed ? hiderBlocked | Buttons.ability2 : hiderBlocked
+  const hiding = hides === undefined ? undefined : slotButtons[hides]
+  const buttons =
+    blockedFor(side) | (closed && hiding !== undefined ? hiding : 0n)
   if (hider.blocked === buttons) return
   if (hider.player.blockInput(buttons)) hider.blocked = buttons
 }
@@ -715,6 +792,7 @@ function showPanels(now: Round): void {
 /** finish gives the points and ends the round. */
 function finish(now: Round): void {
   const survivors = alive(now)
+  nextPair = now.pair === pairs[0] ? pairs[1] : pairs[0]
   const most = Math.max(0, ...now.hunters.map(({ caught }) => caught))
   const winners =
     survivors.length === 0
