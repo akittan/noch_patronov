@@ -16,6 +16,7 @@ import { setBurden } from './effects'
 import { depth, starSpot, survey } from './field'
 import { want } from './holds'
 import { forgetOutline, outline } from './outline'
+import { forgetPanels, hidePanel, showPanel } from './panel'
 
 /**
  * zoneRadius is how far from the Star's spot it still pays. The golden circle
@@ -78,15 +79,12 @@ let deadFor = 0
 let outside = 0
 let earned = 0
 
-/** counting is the countdown second the carrier's screen shows now. */
+/** counting is the countdown second the carrier sees now. */
 let counting: number | undefined
 let nextNews = 60
 
 /** finalTold is set once everyone knows that the last stretch began. */
 let finalTold = false
-
-/** screens is the line each slot's screen shows now. */
-const screens = new Map<number, string>()
 
 function everyone(text: string): void {
   for (const { player, bot } of players()) {
@@ -114,13 +112,16 @@ function clock(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
 }
 
+/** sides gives the seconds of a player's team and of the other one. */
+function sides(who: Connection): readonly [number, number] {
+  const [a, b] = [score.get(2) ?? 0, score.get(3) ?? 0]
+  return who.player.pawn()?.team === 3 ? [b, a] : [a, b]
+}
+
 /** scoreLine writes the score from one player's side. */
 function scoreLine(who: Connection): string {
-  const team = who.player.pawn()?.team
-  const [a, b] = [score.get(2) ?? 0, score.get(3) ?? 0]
-  return team === 3
-    ? `Вы ${clock(b)}, враги ${clock(a)}`
-    : `Вы ${clock(a)}, враги ${clock(b)}`
+  const [ours, theirs] = sides(who)
+  return `Вы ${clock(ours)}, враги ${clock(theirs)}`
 }
 
 export function starStatus(who: Connection): string {
@@ -210,7 +211,7 @@ export function startStar(): boolean {
 /** pauseStar takes the Star away and keeps the score. */
 export function pauseStar(): void {
   settle(undefined)
-  clearScreens()
+  hidePanel()
   paused = true
   hideBeacon()
   dropBorder()
@@ -234,7 +235,7 @@ export function resetStar(): void {
   forgetBeacon()
   forgetBorder()
   forgetOutline()
-  screens.clear()
+  forgetPanels()
   left = undefined
   paused = false
   score.clear()
@@ -262,7 +263,7 @@ function finish(): void {
     )
   }
   settle(undefined)
-  clearScreens()
+  hidePanel()
   hideBeacon()
   dropBorder()
   left = undefined
@@ -302,7 +303,7 @@ export function tickStar(dt: number): void {
   showScore()
 }
 
-/** showScore keeps the score and the clock on every screen. */
+/** showScore keeps the score and the clock beside every hero. */
 function showScore(): void {
   if (left === undefined) return
   const final = left <= finalSeconds ? 'ФИНАЛ, ВРЕМЯ x2\n' : ''
@@ -311,26 +312,14 @@ function showScore(): void {
     const { slot } = who.player
     const warning =
       slot === carrier && counting !== undefined
-        ? `Вернись в круг: ${counting}\n`
+        ? `ВЕРНИСЬ В КРУГ: ${counting}\n`
         : ''
-    show(who, `${warning}${final}${scoreLine(who)}, осталось ${clock(left)}`)
+    const [ours, theirs] = sides(who)
+    showPanel(
+      who,
+      `${warning}${final}Вы ${clock(ours)}\nВраги ${clock(theirs)}\nОсталось ${clock(left)}`,
+    )
   }
-}
-
-/** show sends a line to one screen, only when it differs from the last. */
-function show(who: Connection, text: string): void {
-  const { slot } = who.player
-  if (screens.get(slot) === text) return
-  screens.set(slot, text)
-  who.player.centerText(text)
-}
-
-/** clearScreens takes the score off every screen. */
-function clearScreens(): void {
-  for (const who of players()) {
-    if (!who.bot && screens.has(who.player.slot)) who.player.centerText('')
-  }
-  screens.clear()
 }
 
 /** waitForHero gives the Star to the nearest living hero in reach. */
@@ -428,7 +417,7 @@ function follow(dt: number): void {
   setBurden(pawn.entity, carrierTakes)
 }
 
-/** countDown keeps the seconds left, which showScore puts on the screen. */
+/** countDown keeps the seconds left, which showScore shows. */
 function countDown(who: Connection, remaining: number | undefined): void {
   if (counting === undefined && remaining !== undefined) {
     who.player.announce('Вернись в круг!', `Иначе через ${remaining} секунд потеряешь Звезду`)

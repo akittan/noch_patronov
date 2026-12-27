@@ -36,6 +36,7 @@ import { chooseSpot, forgetField, survey } from './field'
 import { closeGate, openGate, tickGate } from './gate'
 import { forgetHolds } from './holds'
 import { hostSteamIds } from './hosts'
+import { hidePanel } from './panel'
 import {
   applyStats,
   grant,
@@ -291,7 +292,10 @@ onStart(() => {
   precache({ resources: beaconResources })
 })
 
-onPlayerLeave(({ connection }) => forget(connection.player))
+onPlayerLeave(({ connection }) => {
+  forget(connection.player)
+  hidePanel(connection.player.slot)
+})
 
 // A new map is a new match. Points stay, and /go gives their bonuses again.
 onWorld(() => {
