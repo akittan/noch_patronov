@@ -1,5 +1,5 @@
 // The vote bot for «Проклятые подарки». While the match runs, it posts a
-// message with three troubles to a Discord channel, counts one vote per person
+// message with four troubles to a Discord channel, counts one vote per person
 // and hands the winner to the mod through a file. It needs Node.js 22 or
 // newer and nothing else, and it must run on the computer that hosts the game.
 //
@@ -16,7 +16,13 @@ const troubles = {
   места: 'Все меняются местами с врагами',
   небо: 'Всех подбрасывает в небо',
   бег: 'Минута бесконечной стамины',
-  кулаки: '40 секунд нельзя стрелять',
+  кулаки: 'Минуту нельзя стрелять',
+  звезда: 'Звезда сбегает к случайному игроку',
+  рентген: 'Минуту враги видны сквозь стены',
+  стекло: 'Минуту двойной урон по всем',
+  гиганты: 'Минуту все огромные',
+  тишина: 'Минуту нельзя жать способности',
+  луна: 'Минуту прыжки как на Луне',
 }
 
 function readSettings() {
@@ -195,7 +201,7 @@ async function round() {
     .filter((name) => name !== previous)
     .map((name) => ({ name, luck: Math.random() }))
     .sort((a, b) => a.luck - b.luck)
-    .slice(0, 3)
+    .slice(0, 4)
     .map(({ name }) => name)
   const open = {
     id: String(Date.now()),

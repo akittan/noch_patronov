@@ -40,6 +40,16 @@ export function setBurden(entity: number | undefined, takes = 1): void {
   burden = entity === undefined ? undefined : { entity, takes }
 }
 
+/** brittle are the heroes who take brittleTakes times the damage. */
+let brittle: ReadonlySet<number> = new Set()
+let brittleTakes = 1
+
+/** setBrittle replaces the brittle heroes; an empty set ends it. */
+export function setBrittle(heroes: ReadonlySet<number>, times: number): void {
+  brittle = heroes
+  brittleTakes = times
+}
+
 let now = 0
 
 export function setEffect(
@@ -94,6 +104,7 @@ onDamage((hit) => {
     (perkDeals.get(hit.attacker) ?? 1) *
     (takes.get(hit.victim) ?? 1) *
     (perkTakes.get(hit.victim) ?? 1) *
-    (hit.victim === burden?.entity ? burden.takes : 1)
+    (hit.victim === burden?.entity ? burden.takes : 1) *
+    (brittle.has(hit.victim) ? brittleTakes : 1)
   return multiplier === 1 ? undefined : { amount: hit.amount * multiplier }
 })

@@ -13,7 +13,7 @@ import {
 import { forgetBeacon, hideBeacon, showBeacon } from './beacon'
 import { dropBorder, forgetBorder, raiseBorder, tickBorder } from './border'
 import { setBurden } from './effects'
-import { starSpot, survey } from './field'
+import { depth, starSpot, survey } from './field'
 import { want } from './holds'
 import { forgetOutline, outline } from './outline'
 
@@ -54,6 +54,15 @@ const enemyGlow = 'MODIFIER_STATE_GLOW_THROUGH_WALLS_TO_ENEMY'
 /** roundSeconds is how long the hunt lasts. */
 let roundSeconds = 20 * 60
 
+/** finalSeconds is how long the last stretch is, where holding pays double. */
+const finalSeconds = 60
+
+/** baseDepth is the depth from which a place counts as a base. */
+export const baseDepth = 0.7
+
+/** runawaySeconds is the time to reach the circle with a runaway Star. */
+const runawaySeconds = 30
+
 /** left is the seconds until the hunt ends, or undefined with no hunt. */
 let left: number | undefined
 let paused = false
@@ -72,6 +81,12 @@ let earned = 0
 /** counting is the countdown second the carrier's screen shows now. */
 let counting: number | undefined
 let nextNews = 60
+
+/** finalTold is set once everyone knows that the last stretch began. */
+let finalTold = false
+
+/** screens is the line each slot's screen shows now. */
+const screens = new Map<number, string>()
 
 function everyone(text: string): void {
   for (const { player, bot } of players()) {
@@ -131,13 +146,11 @@ function settle(slot: number | undefined): void {
 
 function toMiddle(why: string): void {
   log('star back to the middle:', why)
-  bySlot(carrier)?.player.centerText('')
   settle(undefined)
   announce(() => ['Звезда снова в центре', why])
 }
 
 function take(who: Connection): void {
-  bySlot(carrier)?.player.centerText('')
   settle(who.player.slot)
   const pawn = who.player.pawn()
   const team = pawn?.team
@@ -154,6 +167,29 @@ function take(who: Connection): void {
   )
 }
 
+/**
+ * runaway gives the Star to a random other hero away from the bases. One far
+ * from the circle gets more time than usual to bring it there.
+ */
+export function runaway(): boolean {
+  if (left === undefined || paused) return false
+  const heroes = players().filter((who) => {
+    const pawn = who.player.pawn()
+    return (
+      pawn !== undefined &&
+      pawn.health > 0 &&
+      who.player.slot !== carrier &&
+      depth(pawn.position) < baseDepth &&
+      !onZipline(pawn.entity)
+    )
+  })
+  const next = heroes[Math.floor(Math.random() * heroes.length)]
+  if (next === undefined) return false
+  take(next)
+  outside = outsideSeconds - runawaySeconds
+  return true
+}
+
 /** startStar starts a hunt, or goes on with one that was paused. */
 export function startStar(): boolean {
   if (!survey() && starSpot() === undefined) return false
@@ -161,6 +197,7 @@ export function startStar(): boolean {
   if (left !== undefined) return true
   left = roundSeconds
   nextNews = 60
+  finalTold = false
   score.clear()
   settle(undefined)
   announce(() => [
@@ -172,8 +209,8 @@ export function startStar(): boolean {
 
 /** pauseStar takes the Star away and keeps the score. */
 export function pauseStar(): void {
-  bySlot(carrier)?.player.centerText('')
   settle(undefined)
+  clearScreens()
   paused = true
   hideBeacon()
   dropBorder()
@@ -184,6 +221,7 @@ export function setRound(minutes: number): void {
   const seconds = minutes * 60
   if (left !== undefined) left = Math.max(1, left + seconds - roundSeconds)
   roundSeconds = seconds
+  if ((left ?? 0) > finalSeconds) finalTold = false
 }
 
 /** setZone changes the circle's radius. The next frame draws it again. */
@@ -196,6 +234,7 @@ export function resetStar(): void {
   forgetBeacon()
   forgetBorder()
   forgetOutline()
+  screens.clear()
   left = undefined
   paused = false
   score.clear()
@@ -222,8 +261,8 @@ function finish(): void {
       `Охоту выиграли: ${winners.map((who) => who.name).join(', ')}. Счёт ${clock(Math.max(a, b))} : ${clock(Math.min(a, b))}.`,
     )
   }
-  bySlot(carrier)?.player.centerText('')
   settle(undefined)
+  clearScreens()
   hideBeacon()
   dropBorder()
   left = undefined
@@ -241,6 +280,14 @@ export function tickStar(dt: number): void {
     return
   }
 
+  if (left <= finalSeconds && !finalTold) {
+    finalTold = true
+    announce(() => [
+      'ФИНАЛЬНАЯ МИНУТА',
+      'Время со Звездой идёт вдвойне, ещё можно отыграться',
+    ])
+  }
+
   // Remind everyone once a minute who to hunt.
   nextNews -= dt
   if (nextNews <= 0) {
@@ -252,6 +299,38 @@ export function tickStar(dt: number): void {
 
   if (carrier === undefined) waitForHero()
   else follow(dt)
+  showScore()
+}
+
+/** showScore keeps the score and the clock on every screen. */
+function showScore(): void {
+  if (left === undefined) return
+  const final = left <= finalSeconds ? 'ФИНАЛ, ВРЕМЯ x2\n' : ''
+  for (const who of players()) {
+    if (who.bot) continue
+    const { slot } = who.player
+    const warning =
+      slot === carrier && counting !== undefined
+        ? `Вернись в круг: ${counting}\n`
+        : ''
+    show(who, `${warning}${final}${scoreLine(who)}, осталось ${clock(left)}`)
+  }
+}
+
+/** show sends a line to one screen, only when it differs from the last. */
+function show(who: Connection, text: string): void {
+  const { slot } = who.player
+  if (screens.get(slot) === text) return
+  screens.set(slot, text)
+  who.player.centerText(text)
+}
+
+/** clearScreens takes the score off every screen. */
+function clearScreens(): void {
+  for (const who of players()) {
+    if (!who.bot && screens.has(who.player.slot)) who.player.centerText('')
+  }
+  screens.clear()
 }
 
 /** waitForHero gives the Star to the nearest living hero in reach. */
@@ -311,7 +390,8 @@ function follow(dt: number): void {
     zoneRadius
   if (inside) {
     outside = 0
-    score.set(pawn.team, (score.get(pawn.team) ?? 0) + dt)
+    const pay = (left ?? 0) <= finalSeconds ? 2 * dt : dt
+    score.set(pawn.team, (score.get(pawn.team) ?? 0) + pay)
     earned += dt
     if (earned >= stepSeconds) {
       earned -= stepSeconds
@@ -348,18 +428,14 @@ function follow(dt: number): void {
   setBurden(pawn.entity, carrierTakes)
 }
 
-/** countDown shows the seconds left on the carrier's screen, once each. */
+/** countDown keeps the seconds left, which showScore puts on the screen. */
 function countDown(who: Connection, remaining: number | undefined): void {
-  if (remaining === counting) return
-  if (remaining === undefined) {
-    who.player.centerText('')
+  if (counting === undefined && remaining !== undefined) {
+    who.player.announce('Вернись в круг!', `Иначе через ${remaining} секунд потеряешь Звезду`)
+    log(`${who.name} left the circle`)
+  }
+  if (counting !== undefined && remaining === undefined) {
     log(`${who.name} is back in the circle`)
-  } else {
-    if (counting === undefined) {
-      who.player.announce('Вернись в круг!', 'Иначе через 10 секунд потеряешь Звезду')
-      log(`${who.name} left the circle`)
-    }
-    who.player.centerText(`Вернись в круг: ${remaining}`)
   }
   counting = remaining
 }

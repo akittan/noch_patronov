@@ -54,7 +54,7 @@ import {
   startStar,
   tickStar,
 } from './star'
-import { startTrouble, stopTrouble, tickTrouble } from './troubles'
+import { resetTroubles, startTrouble, stopTrouble, tickTrouble } from './troubles'
 import { checkVotes, skipOldVote, tellMatch } from './votes'
 
 /** interval is the seconds between two hand-outs. */
@@ -307,7 +307,7 @@ onWorld(() => {
   forgetHolds()
   forgetField()
   resetStar()
-  stopTrouble()
+  resetTroubles()
   skipOldVote()
   forget()
   applyStats()

@@ -1,10 +1,12 @@
 // troubles are the disasters the viewers vote for on stream. The host starts
 // one by name and it hits both teams alike.
-import { players, type Connection } from 'modlock'
+import { fireInput, log, players, readField, type Connection } from 'modlock'
+import { set } from 'modlock/console'
 
+import { setBrittle } from './effects'
 import { depth } from './field'
 import { want } from './holds'
-import { carrierSlot } from './star'
+import { baseDepth, carrierSlot, runaway } from './star'
 
 interface Trouble {
   /** names are the words the host may type. */
@@ -13,8 +15,12 @@ interface Trouble {
   readonly text: string
   /** seconds is how long it lasts, or 0 for a single moment. */
   readonly seconds: number
-  /** state is a modifier state every hero has while it lasts. */
-  readonly state?: string
+  /** states are the modifier states every hero has while it lasts. */
+  readonly states?: readonly string[]
+  /** keep runs each frame while it lasts, for heroes who respawn. */
+  readonly keep?: () => void
+  /** end undoes what hit or keep changed. */
+  readonly end?: () => void
   /** hit runs at the start, and again each repeat seconds. */
   readonly hit?: () => boolean
   readonly repeat?: number
@@ -42,7 +48,7 @@ function swap(): boolean {
   const list = shuffled(living()).filter(
     (who) =>
       who.player.slot !== carrierSlot() &&
-      depth(who.player.pawn()?.position ?? { x: 0, y: 0, z: 0 }) < 0.7,
+      depth(who.player.pawn()?.position ?? { x: 0, y: 0, z: 0 }) < baseDepth,
   )
   const ours = list.filter((who) => who.player.pawn()?.team === 2)
   const theirs = list.filter((who) => who.player.pawn()?.team === 3)
@@ -69,6 +75,43 @@ function toss(): boolean {
   return list.length > 0
 }
 
+/** usualGravity is the game's own sv_gravity, and moonGravity a weaker one. */
+const usualGravity = 800
+const moonGravity = 250
+
+/** giant is how many times bigger the heroes grow. */
+const giant = 2
+
+/** grown maps each grown hero's entity to the scale it had before. */
+const grown = new Map<number, number>()
+
+/** grow makes every living hero a giant, once each. */
+function grow(): void {
+  for (const who of living()) {
+    const entity = who.player.pawn()?.entity
+    if (entity === undefined || grown.has(entity)) continue
+    const scale = readField(entity, 'CGameSceneNode', 'm_flAbsScale', 'float32')
+    const before = typeof scale === 'number' && scale > 0 ? scale : 1
+    grown.set(entity, before)
+    const done = fireInput(entity, 'SetScale', { number: before * giant })
+    log(`${who.name} grows from ${before}:`, done ? 'ok' : 'refused')
+  }
+}
+
+/** shrink gives every grown hero the old scale back. */
+function shrink(): void {
+  for (const [entity, scale] of grown) {
+    fireInput(entity, 'SetScale', { number: scale })
+  }
+  grown.clear()
+}
+
+/** crack makes every living hero take double damage. */
+function crack(): void {
+  const heroes = living().flatMap((who) => who.player.pawn()?.entity ?? [])
+  setBrittle(new Set(heroes), 2)
+}
+
 const troubles: readonly Trouble[] = [
   {
     names: ['места', 'swap'],
@@ -90,14 +133,62 @@ const troubles: readonly Trouble[] = [
     title: 'Ёлочная лихорадка',
     text: 'Минута бесконечной стамины',
     seconds: 60,
-    state: 'MODIFIER_STATE_INFINITE_STAMINA',
+    states: ['MODIFIER_STATE_INFINITE_STAMINA'],
   },
   {
     names: ['кулаки', 'fists'],
     title: 'Кулачный бой',
-    text: 'Стволы молчат 40 секунд',
-    seconds: 40,
-    state: 'MODIFIER_STATE_SHOOTING_DISABLED',
+    text: 'Стволы молчат целую минуту',
+    seconds: 60,
+    states: ['MODIFIER_STATE_SHOOTING_DISABLED'],
+  },
+  {
+    names: ['звезда', 'star'],
+    title: 'Звезда сбежала',
+    text: 'Ищи, у кого она теперь',
+    seconds: 0,
+    hit: runaway,
+  },
+  {
+    names: ['рентген', 'xray'],
+    title: 'Рентген',
+    text: 'Минуту враги видны сквозь стены',
+    seconds: 60,
+    states: [
+      'MODIFIER_STATE_GLOW_THROUGH_WALLS_TO_ENEMY',
+      'MODIFIER_STATE_VISIBLE_TO_ENEMY',
+    ],
+  },
+  {
+    names: ['стекло', 'glass'],
+    title: 'Все стеклянные',
+    text: 'Минуту любой урон по героям двойной',
+    seconds: 60,
+    keep: crack,
+    end: () => setBrittle(new Set(), 1),
+  },
+  {
+    names: ['гиганты', 'giants'],
+    title: 'Гиганты',
+    text: 'Минуту все герои огромные',
+    seconds: 60,
+    keep: grow,
+    end: shrink,
+  },
+  {
+    names: ['тишина', 'silence'],
+    title: 'Тишина',
+    text: 'Минуту никто не может жать способности',
+    seconds: 60,
+    states: ['MODIFIER_STATE_SILENCED'],
+  },
+  {
+    names: ['луна', 'moon'],
+    title: 'Луна',
+    text: 'Минуту все прыгают как на Луне',
+    seconds: 60,
+    hit: () => set('sv_gravity', moonGravity),
+    end: () => void set('sv_gravity', usualGravity),
   },
 ]
 
@@ -111,10 +202,10 @@ export function startTrouble(name: string): string | undefined {
   const wanted = name.trim().toLowerCase()
   const trouble = troubles.find(({ names }) => names.includes(wanted))
   if (trouble === undefined) return `Есть такие беды: ${troubleNames}.`
+  if (trouble.seconds > 0) stopTrouble()
   if (trouble.hit?.() === false) {
     return 'Не получилось: некому, все мертвы или на базе.'
   }
-  stopTrouble()
   if (trouble.seconds > 0) {
     running = {
       trouble,
@@ -129,8 +220,11 @@ export function startTrouble(name: string): string | undefined {
   return undefined
 }
 
+/** stopTrouble ends the running trouble and undoes it. */
 export function stopTrouble(): void {
+  const ended = running?.trouble
   running = undefined
+  ended?.end?.()
   want('trouble', new Map())
 }
 
@@ -142,17 +236,26 @@ export function tickTrouble(dt: number): void {
     stopTrouble()
     return
   }
-  const { hit, repeat, state } = running.trouble
+  const { hit, keep, repeat, states } = running.trouble
   running.next -= dt
   if (running.next <= 0) {
     running.next += repeat ?? Infinity
     hit?.()
   }
-  if (state === undefined) return
+  keep?.()
+  if (states === undefined) return
   const heroes = new Map<number, readonly string[]>()
   for (const who of living()) {
     const pawn = who.player.pawn()
-    if (pawn !== undefined) heroes.set(pawn.entity, [state])
+    if (pawn !== undefined) heroes.set(pawn.entity, states)
   }
   want('trouble', heroes)
+}
+
+/** resetTroubles forgets the running trouble when a new map loads. */
+export function resetTroubles(): void {
+  grown.clear()
+  stopTrouble()
+  // A mod reloaded in the middle of the moon left its gravity behind.
+  set('sv_gravity', usualGravity)
 }
