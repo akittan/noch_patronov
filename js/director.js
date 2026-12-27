@@ -530,7 +530,7 @@ const MOLE = {
     });
   },
   envelopes: async () => {
-    if (!S.mole) return toast('Сначала назначьте крота.');
+    if (!S.mole) return toast('Сначала нажми «Выбрать крота».');
     await updateDoc(roomRef(room), { moleOpen: (S.room.moleOpen || 0) + 1 });
     toast('Конверты летят ко всем гостям.');
   },
