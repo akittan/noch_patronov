@@ -1,7 +1,7 @@
 {
   "slug": "proklyatye-podarki",
   "name": "Проклятые подарки",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "language": "LANGUAGE_TYPESCRIPT",
   "gameMode": "GAME_MODE_NORMAL",
   "placement": "dedicatedOnly",

@@ -1,6 +1,6 @@
 // beacon marks the Star so it shows from far off on an unmodded client: big
-// words that face each viewer, a turning star that glows through walls and a
-// tall golden beam. The beam runs between
+// words that face each viewer, a turning star that glows through walls and,
+// while nobody carries it, a tall golden beam. The beam runs between
 // two named points that ride empty effects, because the game draws a beam
 // only between named points, and moving the effects moves the beam.
 import {
@@ -51,6 +51,8 @@ export interface Sign {
   readonly text: string
   /** rise is how far over the foot the words float. */
   readonly rise: number
+  /** beam stands the beam and the pillar of light on the foot. */
+  readonly beam: boolean
   /** scale multiplies the size of the words. */
   readonly scale: number
 }
@@ -67,8 +69,12 @@ let ends: WorldObject[] = []
 /** parts are the points and the beam, which follow the ends. */
 let parts: Entity[] = []
 
-/** The names stay the same, since the game keeps every name it has seen. */
-const names = ['podarki_star_low', 'podarki_star_high'] as const
+/**
+ * beamsRaised picks the next beam's names from a few pairs. The game keeps
+ * every name it has seen, so they must repeat, but not at once: a removed
+ * point is still there for a moment.
+ */
+let beamsRaised = 0
 
 function up(at: Vector, by: number): Vector {
   return { x: at.x, y: at.y, z: at.z + by }
@@ -110,19 +116,25 @@ export function showBeacon(sign: Sign): void {
       color: gold,
       glow: true,
     })
-    pillar = createParticle({ resource: pillarEffect, position: sign.foot })
   } else {
     star.move(starAt, facing)
-    pillar?.move(sign.foot)
   }
 
+  if (!sign.beam) {
+    dropBeam()
+    return
+  }
   if (parts.length === 0) raiseBeam(sign.foot)
+  pillar?.move(sign.foot)
   ends[0]?.move(sign.foot)
   ends[1]?.move(up(sign.foot, beamHeight))
 }
 
 /** raiseBeam makes the beam. A part the game refuses is left out. */
 function raiseBeam(foot: Vector): void {
+  const pair = beamsRaised++ % 4
+  const names = [`podarki_low_${pair}`, `podarki_high_${pair}`] as const
+  pillar = createParticle({ resource: pillarEffect, position: foot })
   names.forEach((name, index) => {
     const position = up(foot, index * beamHeight)
     const end = createParticle({ resource: emptyEffect, position })
@@ -161,13 +173,21 @@ function raiseBeam(foot: Vector): void {
   if (beam !== undefined) parts.push(beam)
 }
 
-/** hideBeacon takes the beacon down, the beam before what it hangs on. */
-export function hideBeacon(): void {
-  words?.remove()
-  star?.remove()
+/** dropBeam takes the beam down before what it hangs on. */
+function dropBeam(): void {
   pillar?.remove()
   for (const part of parts.reverse()) part.remove()
   for (const end of ends) end.remove()
+  pillar = undefined
+  ends = []
+  parts = []
+}
+
+/** hideBeacon takes the beacon down. */
+export function hideBeacon(): void {
+  words?.remove()
+  star?.remove()
+  dropBeam()
   forgetBeacon()
 }
 

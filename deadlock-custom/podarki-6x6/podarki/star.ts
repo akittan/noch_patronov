@@ -13,6 +13,7 @@ import {
 import { forgetBeacon, hideBeacon, showBeacon } from './beacon'
 import { depth, starSpot, survey } from './field'
 import { want } from './holds'
+import { forgetOutline, outline } from './outline'
 
 /** middleDepth is the part of each half that counts as the middle. */
 const middleDepth = 0.4
@@ -40,10 +41,12 @@ const reachHeight = 400
  */
 const carrierStates = [
   'MODIFIER_STATE_VISIBLE_TO_ENEMY',
-  'MODIFIER_STATE_GLOW_THROUGH_WALLS_TO_ENEMY',
   'MODIFIER_STATE_SPRINT_DISABLED',
   'MODIFIER_STATE_ZIPLINE_DISABLED',
 ]
+
+/** enemyGlow is the game's own outline, for when the golden one is refused. */
+const enemyGlow = 'MODIFIER_STATE_GLOW_THROUGH_WALLS_TO_ENEMY'
 
 /** roundSeconds is how long the hunt lasts. */
 let roundSeconds = 20 * 60
@@ -114,7 +117,10 @@ function settle(slot: number | undefined): void {
   outside = 0
   inBase = 0
   earned = 0
-  if (slot === undefined) want('star', new Map())
+  if (slot === undefined) {
+    want('star', new Map())
+    outline(undefined)
+  }
 }
 
 function toMiddle(why: string): void {
@@ -175,6 +181,7 @@ export function setRound(minutes: number): void {
 /** resetStar forgets the hunt when a new map loads. */
 export function resetStar(): void {
   forgetBeacon()
+  forgetOutline()
   left = undefined
   paused = false
   score.clear()
@@ -233,7 +240,7 @@ export function tickStar(dt: number): void {
 function waitForHero(): void {
   const spot = starSpot()
   if (spot === undefined) return
-  showBeacon({ foot: spot, text: '★ ЗВЕЗДА ★', rise: 200, scale: 4 })
+  showBeacon({ foot: spot, text: '★ ЗВЕЗДА ★', rise: 200, scale: 4, beam: true })
   let best: Connection | undefined
   let nearest = reach
   for (const who of players()) {
@@ -272,8 +279,15 @@ function follow(dt: number): void {
     text: `★ ЗВЕЗДА ★\n${who.name}`,
     rise: 150,
     scale: 2.5,
+    beam: false,
   })
-  want('star', new Map([[pawn.entity, carrierStates]]))
+  const golden = outline(pawn.entity)
+  want(
+    'star',
+    new Map([
+      [pawn.entity, golden ? carrierStates : [...carrierStates, enemyGlow]],
+    ]),
+  )
 
   // Pay for the middle only.
   const deep = depth(pawn.position)
