@@ -1,7 +1,7 @@
 // hide runs a round of hide and seek in a circle round the middle of the map.
 // A few hunters wait at their base while the rest hide. Each side plays one
-// hero: Rat King seeks Rem, who both fit the map's tunnels, or Bebop seeks a
-// small Haze. Any blow but Bebop's hook catches a hider, who is out until the round ends and
+// hero: Rat King seeks Rem, who both fit the map's tunnels. Bebop and a small
+// Haze are there for a round the host asks for. Any blow but Bebop's hook catches a hider, who is out until the round ends and
 // watches a hunter meanwhile. The
 // match gate stays closed all the while, so nothing in the round can hurt
 // anyone and no creeps come.
@@ -44,10 +44,13 @@ export const settings = {
   hideSeconds: 60,
   seekSeconds: 4 * 60,
   radius: 3500,
+  /** cloakSeconds is how long the mod's own invisibility lasts. */
+  cloakSeconds: 5,
   /** size is how big a hiding Haze is, in percent of her own size. */
   size: 50,
   /** Seconds between two uses of each ability. */
   smoke: 45,
+  cloak: 45,
   bomb: 20,
   hook: 11,
   pillow: 25,
@@ -107,6 +110,11 @@ interface Pair {
   readonly pulls?: number
   /** hides is the hider's slot that a reveal closes. */
   readonly hides?: number
+  /**
+   * cloak is the hider's slot whose key makes them invisible. The ability in
+   * it stays locked, so the key does nothing else.
+   */
+  readonly cloak?: number
   /** small makes the hiders as small as settings.size. */
   readonly small: boolean
 }
@@ -118,13 +126,14 @@ const pairs: readonly [Pair, Pair] = [
     hider: {
       hero: 'hero_familiar',
       uses: new Map([[0, 'pillow']]),
-      text: 'Есть туннели и подушка. R рядом с ищущим: он замрёт на 4 секунды',
+      text: '1 подушка, 2 инвиз на 5 секунд, R заморозит ищущего рядом. Лезь в туннели',
     },
     hunter: {
       hero: 'hero_ratking',
       uses: new Map([[0, 'grenade']]),
       text: 'Удар и граната ловят сразу. Присядь у решётки, чтобы залезть в туннель',
     },
+    cloak: 1,
     small: false,
   },
   {
@@ -150,7 +159,7 @@ const pairs: readonly [Pair, Pair] = [
   },
 ]
 
-/** nextPair is the pair of the next round; they take turns. */
+/** nextPair is the pair of the next round, the first unless the host asks. */
 let nextPair: Pair = pairs[0]
 
 /** choosePair sets the next round's heroes by name, and says which. */
@@ -167,6 +176,11 @@ const slotButtons = [
   Buttons.ability3,
   Buttons.ultimate,
 ]
+
+/** keyOfSlot is the button of an ability slot, or none without a slot. */
+function keyOfSlot(slot: number | undefined): bigint {
+  return (slot === undefined ? undefined : slotButtons[slot]) ?? 0n
+}
 
 /** blockedFor is every ability and item key a side may not press. */
 function blockedFor({ uses }: Side): bigint {
@@ -189,6 +203,12 @@ const hiderStates = [
   'MODIFIER_STATE_SHOOTING_DISABLED',
   'MODIFIER_STATE_ITEMS_DISABLED',
   'MODIFIER_STATE_MELEE_DISABLED',
+]
+/** cloakedStates hide a hero's model, health bar and minimap icon. */
+const cloakedStates = [
+  'MODIFIER_STATE_DO_NOT_DRAW_MODEL',
+  'MODIFIER_STATE_UNIT_STATUS_HIDDEN',
+  'MODIFIER_STATE_INVISIBLE_ON_MINIMAP',
 ]
 const seenStates = [
   'MODIFIER_STATE_GLOW_THROUGH_WALLS_TO_ENEMY',
@@ -220,6 +240,9 @@ interface Hider {
   readonly player: Player
   readonly home: Home
   cursed: boolean
+  /** cloaked is the seconds of invisibility left, and rest the cooldown. */
+  cloaked: number
+  rest: number
   outside: number
   /** out is the seconds since the hider was caught, or undefined before. */
   out: number | undefined
@@ -365,6 +388,8 @@ export function startHide(
         player: who.player,
         home: homeOf(who.player),
         cursed: false,
+        cloaked: 0,
+        rest: 0,
         outside: 0,
         out: undefined,
         watching: undefined,
@@ -375,11 +400,13 @@ export function startHide(
     waited: 0,
     asked: 0,
   }
+  nextPair = pairs[0]
   used = true
-  everyone(`Прятки: ${nextPair.title}. Раздаю героев.`)
+  everyone(`Прятки: ${round.pair.title}. Раздаю героев.`)
   setGateNews(false)
   clearMap()
-  watchInput(Buttons.reload)
+  const cloakKey = keyOfSlot(round.pair.cloak)
+  watchInput(Buttons.reload | cloakKey)
   set('citadel_allow_duplicate_heroes', true)
 
   // The hunters ride the ziplines from their base. Without creeps no lane
@@ -575,7 +602,26 @@ watchHits((hit: DamageEvent) => {
 
 onInput((player, pressed) => {
   if ((pressed & Buttons.reload) !== 0n) curse(player)
+  if (round !== undefined && (pressed & keyOfSlot(round.pair.cloak)) !== 0n) {
+    cloak(round, player)
+  }
 })
+
+/** cloak makes a hider invisible, unless a reveal is near. */
+function cloak(now: Round, player: Player): void {
+  if (now.phase !== 'seek') return
+  const hider = alive(now).find((each) => each.player.slot === player.slot)
+  if (hider === undefined) return
+  // Lock the ability on this key again, should the player have learned it.
+  prepare(player, now.pair.hider)
+  if (hider.rest > 0) return
+  if (smokeClosed(now.left)) {
+    player.chat('Инвиз сейчас закрыт: всех подсвечивает.')
+    return
+  }
+  hider.cloaked = settings.cloakSeconds
+  hider.rest = settings.cloak
+}
 
 /** curse stops the nearest hunter in reach, once a round for each hider. */
 export function curse(player: Player): void {
@@ -679,6 +725,8 @@ function tickHider(now: Round, hider: Hider, spot: Vector, dt: number): void {
     tickCaught(now, hider)
     return
   }
+  hider.cloaked = Math.max(0, hider.cloaked - dt)
+  hider.rest = Math.max(0, hider.rest - dt)
   const pawn = hider.player.pawn()
   if (pawn === undefined || pawn.health <= 0) {
     catchHider(now, hider, undefined)
@@ -702,9 +750,9 @@ function tickHider(now: Round, hider: Hider, spot: Vector, dt: number): void {
 function blockHider(now: Round, hider: Hider): void {
   const { hider: side, hides } = now.pair
   const closed = now.phase === 'seek' && smokeClosed(now.left)
-  const hiding = hides === undefined ? undefined : slotButtons[hides]
   const buttons =
-    blockedFor(side) | (closed && hiding !== undefined ? hiding : 0n)
+    (blockedFor(side) & ~keyOfSlot(now.pair.cloak)) |
+    (closed ? keyOfSlot(hides) : 0n)
   if (hider.blocked === buttons) return
   if (hider.player.blockInput(buttons)) hider.blocked = buttons
 }
@@ -750,10 +798,11 @@ function holdStates(now: Round): void {
     if (pawn !== undefined) states.set(pawn.entity, hunterStates)
   }
   const seen = now.phase === 'seek' && shownAt(now.left)
-  for (const { player } of alive(now)) {
+  for (const { player, cloaked } of alive(now)) {
     const pawn = player.pawn()
     if (pawn === undefined) continue
-    states.set(pawn.entity, seen ? [...hiderStates, ...seenStates] : hiderStates)
+    const extra = seen ? seenStates : cloaked > 0 ? cloakedStates : []
+    states.set(pawn.entity, [...hiderStates, ...extra])
   }
   want('hide', states)
 }
@@ -783,16 +832,24 @@ function showPanels(now: Round): void {
         who,
         !seeking
           ? `${back}Прячься: ${time}`
-          : `${back}${shownAt(now.left) ? 'ТЕБЯ ВИДНО!\n' : ''}Осталось ${time}\n${smokeClosed(now.left) && !shownAt(now.left) ? 'Сейчас всех подсветит\n' : ''}${hider.cursed ? 'Курса потрачена' : 'R: курса готова'}`,
+          : `${back}${shownAt(now.left) ? 'ТЕБЯ ВИДНО!\n' : ''}Осталось ${time}\n${smokeClosed(now.left) && !shownAt(now.left) ? 'Сейчас всех подсветит\n' : ''}${cloakLine(now, hider)}${hider.cursed ? 'Курса потрачена' : 'R: курса готова'}`,
       )
     }
   }
 }
 
+function cloakLine({ pair }: Round, { cloaked, rest }: Hider): string {
+  if (pair.cloak === undefined) return ''
+  if (cloaked > 0) return `ТЫ НЕВИДИМКА: ${Math.ceil(cloaked)}\n`
+  const key = pair.cloak + 1
+  return rest > 0
+    ? `${key}: инвиз через ${Math.ceil(rest)}\n`
+    : `${key}: инвиз готов\n`
+}
+
 /** finish gives the points and ends the round. */
 function finish(now: Round): void {
   const survivors = alive(now)
-  nextPair = now.pair === pairs[0] ? pairs[1] : pairs[0]
   const most = Math.max(0, ...now.hunters.map(({ caught }) => caught))
   const winners =
     survivors.length === 0

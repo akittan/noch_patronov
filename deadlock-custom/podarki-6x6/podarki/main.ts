@@ -351,7 +351,16 @@ const hideNumbers: Record<
     most: 120,
     set: (value) => {
       settings.smoke = value
+      settings.cloak = value
       return `Инвиз раз в ${value} с.`
+    },
+  },
+  невидимка: {
+    least: 1,
+    most: 20,
+    set: (value) => {
+      settings.cloakSeconds = value
+      return `Инвиз длится ${value} с.`
     },
   },
   бомба: {
@@ -431,7 +440,7 @@ function hideCommand(host: Player, args: string): void {
   ) {
     host.chat(
       setting === undefined
-        ? 'Есть /прятки, /прятки рем, хейз, ищу, прячусь, стоп, ищут 3, круг 3500, спрятаться 60, поиск 4, размер 50, инвиз 45, бомба 20, крюк 11, подушка 25, граната 20, боты 3.'
+        ? 'Есть /прятки, /прятки ищу, прячусь, стоп, ищут 3, круг 3500, спрятаться 60, поиск 4, размер 50, инвиз 45, невидимка 5, бомба 20, крюк 11, подушка 25, граната 20, боты 3.'
         : `Напиши число от ${setting.least} до ${setting.most}, например: /прятки ${word} ${setting.least}`,
     )
     return
