@@ -107,6 +107,17 @@ function laneHeight(other: number): number {
     : heights.reduce((sum, z) => sum + z, 0) / heights.length
 }
 
+/** floorUnder finds the first floor below a hero's feet. */
+export function floorUnder(at: Vector): Vector | undefined {
+  const result = trace({
+    start: { ...at, z: at.z + 30 },
+    end: { ...at, z: at.z - 3000 },
+    layers: Layers.solid,
+  })
+  if (result === undefined || !('hit' in result)) return undefined
+  return result.hit.startSolid ? undefined : result.hit.position
+}
+
 /** floorsIn lists the floors at a point, from the top down. */
 function floorsIn(at: Vector, lanes: number): number[] {
   // Go down from floor to floor, stepping through whatever is solid.

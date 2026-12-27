@@ -16,22 +16,24 @@ const glow: readonly (readonly [string, FieldType, FieldValue])[] = [
   ['m_Glow.m_bGlowing', 'bool', true],
 ]
 
-/** worn is the hero that has the outline and the values it had before. */
-let worn: { entity: number; before: (FieldValue | undefined)[] } | undefined
+/** plain is each field's value on a hero with no outline. */
+const plain: readonly FieldValue[] = [0, -1, 0, 0, 0, false]
+
+/** worn is the hero that has the outline. */
+let worn: number | undefined
 
 /**
  * outline keeps the outline on one hero, or takes it off with undefined. It
  * returns whether the hero has it. Call it often: the game may reset a glow.
  */
 export function outline(entity: number | undefined): boolean {
-  if (worn !== undefined && worn.entity !== entity) {
-    const { entity: old, before } = worn
-    glow.forEach(([field, type], index) => {
-      const value = before[index]
-      if (value !== undefined) {
-        writeField(old, 'CBaseModelEntity', field, type, value)
-      }
-    })
+  if (worn !== undefined && worn !== entity) {
+    let all = true
+    for (const [index, [field, type]] of glow.entries()) {
+      const value = plain[index] ?? 0
+      all = writeField(worn, 'CBaseModelEntity', field, type, value) && all
+    }
+    log(`outline off ${worn}:`, all ? 'ok' : 'refused')
     worn = undefined
   }
   if (entity === undefined) return false
@@ -40,7 +42,7 @@ export function outline(entity: number | undefined): boolean {
     readField(entity, 'CBaseModelEntity', field, type),
   )
   const fresh = worn === undefined
-  if (fresh) worn = { entity, before: present }
+  worn = entity
   let all = true
   glow.forEach(([field, type, value], index) => {
     if (present[index] === value) return

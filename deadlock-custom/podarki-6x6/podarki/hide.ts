@@ -38,6 +38,9 @@ import { hidePanel, showPanel } from './panel'
 import { addPoint, keyOf } from './points'
 import { resize, restoreSizes } from './size'
 
+/** ice is the color of the circle, so that nobody takes it for the Star's. */
+const ice = 0x6fd3ffff
+
 /** settings are the numbers the host may change between rounds. */
 export const settings = {
   hunters: 3,
@@ -683,7 +686,7 @@ export function tickHide(dt: number): void {
   const now = round
   const spot = starSpot()
   if (spot === undefined) return
-  raiseBorder(spot, settings.radius)
+  raiseBorder(spot, settings.radius, ice)
   tickBorder()
 
   // Whoever left the server is out of the round, and so is a lost hero.

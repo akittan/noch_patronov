@@ -1,5 +1,5 @@
-// border draws the circle where the Star pays, as a dashed golden line round
-// the Star's spot. Each piece is square glyphs of world text, once flat on the
+// border draws a dashed circle on the streets: a golden one where the Star
+// pays, and one of another color for hide and seek. Each piece is square glyphs of world text, once flat on the
 // street and once upright, facing the middle, so the circle shows from a
 // distance too. The line follows the streets, so it is measured and laid a
 // few pieces per frame.
@@ -31,6 +31,7 @@ const perFrame = 2
 interface Circle {
   readonly middle: Vector
   readonly radius: number
+  readonly color: number
   /** count is how many pieces the circle has. */
   readonly count: number
 }
@@ -48,10 +49,15 @@ let last: Vector | undefined
 let drawn = ''
 
 /** raiseBorder starts laying a circle, unless the same one stands. */
-export function raiseBorder(middle: Vector, radius: number): void {
+export function raiseBorder(
+  middle: Vector,
+  radius: number,
+  color = gold,
+): void {
   if (
     circle !== undefined &&
     circle.radius === radius &&
+    circle.color === color &&
     circle.middle.x === middle.x &&
     circle.middle.y === middle.y
   ) {
@@ -59,14 +65,14 @@ export function raiseBorder(middle: Vector, radius: number): void {
   }
   dropBorder()
   const count = Math.max(12, Math.round((2 * Math.PI * radius) / pieceLength))
-  circle = { middle, radius, count }
+  circle = { middle, radius, color, count }
 }
 
 /** tickBorder lays the next few pieces. Call it every frame. */
 export function tickBorder(): void {
   for (let piece = 0; piece < perFrame; piece++) {
     if (circle === undefined || next > circle.count) return
-    const { middle, radius, count } = circle
+    const { middle, radius, color, count } = circle
     const angle = (2 * Math.PI * next) / count
     const at = streetUnder({
       x: middle.x + radius * Math.cos(angle),
@@ -75,7 +81,7 @@ export function tickBorder(): void {
     })
     if (next > 0) {
       if (last !== undefined && at !== undefined) {
-        lay(last, at)
+        lay(last, at, color)
         drawn += '#'
       } else drawn += '.'
     }
@@ -85,17 +91,23 @@ export function tickBorder(): void {
 }
 
 /** lay draws the piece between two spots on the street. */
-function lay(from: Vector, to: Vector): void {
+function lay(from: Vector, to: Vector, color: number): void {
   const end = Math.abs(to.z - from.z) > maxRise ? { ...to, z: from.z } : to
-  strip(from, end, 6, 0)
+  strip(from, end, 6, 0, color)
 
   // Upright text reads from its left. The circle goes counterclockwise, which
   // is right to left for a viewer in the middle, so the text runs back.
-  strip(end, from, uprightHeight, 90)
+  strip(end, from, uprightHeight, 90, color)
 }
 
 /** strip writes the dashes from one spot to another, rise over the street. */
-function strip(from: Vector, to: Vector, rise: number, roll: number): void {
+function strip(
+  from: Vector,
+  to: Vector,
+  rise: number,
+  roll: number,
+  color: number,
+): void {
   const degrees = 180 / Math.PI
   const flat = Math.hypot(to.x - from.x, to.y - from.y)
   const text = createText({
@@ -109,7 +121,7 @@ function strip(from: Vector, to: Vector, rise: number, roll: number): void {
     },
     fontSize: 100,
     scale: Math.hypot(flat, to.z - from.z) / lengthPerScale,
-    color: gold,
+    color,
     align: 'left',
     verticalAlign: 'center',
   })

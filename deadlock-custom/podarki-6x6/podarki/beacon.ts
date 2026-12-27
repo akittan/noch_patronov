@@ -51,6 +51,8 @@ export interface Sign {
   readonly text: string
   /** rise is how far over the foot the words float. */
   readonly rise: number
+  /** starRise is how far over the foot the star hangs. */
+  readonly starRise: number
   /** beam stands the beam and the pillar of light on the foot. */
   readonly beam: boolean
   /** scale multiplies the size of the words. */
@@ -103,9 +105,8 @@ export function showBeacon(sign: Sign): void {
   }
   shown = sign
 
-  // The star hangs just under the words, over every head.
   turn = (turn + turnPerCall) % 360
-  const starAt = up(sign.foot, sign.rise - 50)
+  const starAt = up(sign.foot, sign.starRise)
   const facing = { pitch: 0, yaw: turn, roll: 0 }
   if (star === undefined) {
     star = createModel({

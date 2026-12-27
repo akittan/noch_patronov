@@ -237,7 +237,7 @@ hostCommand('points', points)
 hostCommand('очки', points)
 
 /** plainWords are what the host may type after /go for a plain match. */
-const plainWords = ['без', 'plain']
+const plainWords = ['без', 'обычный', 'plain']
 
 hostCommand('go', (host, args) => {
   const word = args.trim().toLowerCase()
@@ -260,6 +260,7 @@ hostCommand('go', (host, args) => {
     everyone('Матч начался! Беды выбирают зрители в Discord.')
     return
   }
+  host.chat('Это матч со Звездой. Обычный 6 на 6 включает /go без.')
   openGate()
   playing = 'hunt'
   started = true

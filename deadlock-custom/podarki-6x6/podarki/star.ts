@@ -1,19 +1,27 @@
 // star runs the hunt for the Star. It waits in the middle of the map until a
-// hero walks up to it. Its carrier earns souls, and their team earns seconds,
-// but only in a circle round the middle. Killing the carrier takes the Star,
-// and leaving the circle for long or riding a zipline sends it back.
+// hero punches it. Its carrier earns souls, and their team earns seconds, but
+// only in a circle round the middle. Killing the carrier takes the Star, and
+// an enemy's punch knocks it to the ground, where the next punch picks it up.
+// The parry button, leaving the circle for long or riding a zipline sends it
+// back to the middle.
 import {
+  Buttons,
   log,
   modifierState,
+  onInput,
   onKill,
+  onMelee,
   players,
+  watchInput,
   type Connection,
+  type Pawn,
+  type Vector,
 } from 'modlock'
 
 import { forgetBeacon, hideBeacon, showBeacon } from './beacon'
 import { dropBorder, forgetBorder, raiseBorder, tickBorder } from './border'
 import { setBurden } from './effects'
-import { depth, starSpot, survey } from './field'
+import { depth, floorUnder, starSpot, survey } from './field'
 import { want } from './holds'
 import { forgetOutline, outline } from './outline'
 import { forgetPanels, hidePanel, showPanel } from './panel'
@@ -36,9 +44,24 @@ const carrierTakes = 1.2
 const soulsPerStep = 25
 const stepSeconds = 5
 
-/** reach is how near a hero must come to pick the Star up. */
-const reach = 200
-const reachHeight = 400
+/**
+ * reach is how near a hero must stand to punch the Star. The star is no target
+ * for the game's own melee, so any swing toward it from here counts.
+ */
+const reach = 250
+const reachHeight = 250
+
+/** closeBy is how near the Star any swing counts, wherever it is aimed. */
+const closeBy = 100
+
+/** aimedAt is the cosine of how far off the Star a swing may be aimed. */
+const aimedAt = 0.5
+
+/** groundSeconds is how long a Star knocked to the ground lies there. */
+const groundSeconds = 10
+
+/** knockRest is the seconds after a knock in which no swing picks it up. */
+const knockRest = 0.4
 
 /**
  * carrierStates make the carrier visible to enemies and keep them from
@@ -73,6 +96,9 @@ const score = new Map<number, number>()
 
 /** carrier is the slot that holds the Star, or undefined while it waits. */
 let carrier: number | undefined
+
+/** fallen is where a knocked out Star lies, and for how many seconds more. */
+let fallen: { spot: Vector; seconds: number } | undefined
 
 /** deadFor is how long the carrier has been dead with no killer reported. */
 let deadFor = 0
@@ -127,13 +153,19 @@ function scoreLine(who: Connection): string {
 export function starStatus(who: Connection): string {
   if (left === undefined) return 'Охота за Звездой ещё не началась.'
   const holder = bySlot(carrier)
-  const place = holder === undefined ? 'в центре' : `у ${holder.name}`
+  const place =
+    holder !== undefined
+      ? `у ${holder.name}`
+      : fallen === undefined
+        ? 'в центре'
+        : 'на земле'
   return `Звезда ${place}. ${scoreLine(who)}. Осталось ${clock(left)}.`
 }
 
 /** settle clears the counters that belong to one carrier. */
 function settle(slot: number | undefined): void {
   carrier = slot
+  fallen = undefined
   deadFor = 0
   outside = 0
   earned = 0
@@ -161,11 +193,22 @@ function take(who: Connection): void {
   }
   announce((each) =>
     each.player.slot === who.player.slot
-      ? ['Звезда у тебя!', 'Держись в золотом круге. На канатке потеряешь её, урона получаешь больше на 20%']
+      ? ['Звезда у тебя!', 'Держись в золотом круге и береги её от кулаков. Парирование сбросит её в центр']
       : each.player.pawn()?.team === team
         ? [`Звезда у ${who.name}`, 'Это свои, защищайте']
-        : [`Звезда у ${who.name}`, 'Убей и забери'],
+        : [`Звезда у ${who.name}`, 'Убей или выбей её кулаком'],
   )
+}
+
+/** knockOut drops the Star where its carrier stands. */
+function knockOut(victim: Connection, at: Vector, by: Connection): void {
+  log(`${by.name} knocks the star out of ${victim.name}`)
+  settle(undefined)
+  fallen = { spot: floorUnder(at) ?? at, seconds: groundSeconds }
+  announce(() => [
+    'Звезда на земле!',
+    `${by.name} выбивает её у ${victim.name}. Ударь её кулаком и забери`,
+  ])
 }
 
 /**
@@ -195,6 +238,7 @@ export function runaway(): boolean {
 export function startStar(): boolean {
   if (!survey() && starSpot() === undefined) return false
   paused = false
+  watchInput(Buttons.parry)
   if (left !== undefined) return true
   left = roundSeconds
   nextNews = 60
@@ -203,7 +247,7 @@ export function startStar(): boolean {
   settle(undefined)
   announce(() => [
     'Охота за Звездой',
-    'Она ждёт в центре. Чья команда продержит её дольше, та и победит',
+    'Она ждёт в центре, забери её ударом кулака. Чья команда продержит её дольше, та и победит',
   ])
   return true
 }
@@ -211,6 +255,7 @@ export function startStar(): boolean {
 /** pauseStar takes the Star away and keeps the score. */
 export function pauseStar(): void {
   settle(undefined)
+  watchInput(0n)
   hidePanel()
   paused = true
   hideBeacon()
@@ -263,6 +308,7 @@ function finish(): void {
     )
   }
   settle(undefined)
+  watchInput(0n)
   hidePanel()
   hideBeacon()
   dropBorder()
@@ -298,7 +344,7 @@ export function tickStar(dt: number): void {
     }
   }
 
-  if (carrier === undefined) waitForHero()
+  if (carrier === undefined) lie(dt)
   else follow(dt)
   showScore()
 }
@@ -322,30 +368,73 @@ function showScore(): void {
   }
 }
 
-/** waitForHero gives the Star to the nearest living hero in reach. */
-function waitForHero(): void {
-  const spot = starSpot()
-  if (spot === undefined) return
-  showBeacon({ foot: spot, text: '★ ЗВЕЗДА ★', rise: 200, scale: 4, beam: true })
-  let best: Connection | undefined
-  let nearest = reach
-  for (const who of players()) {
-    const pawn = who.player.pawn()
-    if (pawn === undefined || pawn.health <= 0 || onZipline(pawn.entity)) {
-      continue
-    }
-    if (Math.abs(pawn.position.z - spot.z) > reachHeight) continue
-    const far = Math.hypot(
-      pawn.position.x - spot.x,
-      pawn.position.y - spot.y,
-    )
-    if (far <= nearest) {
-      nearest = far
-      best = who
-    }
+/** lie shows the Star that nobody carries, and returns a fallen one in time. */
+function lie(dt: number): void {
+  if (fallen !== undefined) {
+    fallen.seconds -= dt
+    if (fallen.seconds <= 0) toMiddle('Её никто не поднял')
   }
-  if (best !== undefined) take(best)
+  const foot = fallen?.spot ?? starSpot()
+  if (foot === undefined) return
+  const note =
+    fallen === undefined
+      ? 'Ударь кулаком'
+      : `Ударь кулаком: ${Math.ceil(fallen.seconds)}`
+  showBeacon({
+    foot,
+    text: `★ ЗВЕЗДА ★\n${note}`,
+    rise: 200,
+    starRise: 70,
+    scale: 4,
+    beam: true,
+  })
 }
+
+/** strikes reports whether a hero's swing goes at the Star on the ground. */
+function strikes(pawn: Pawn): boolean {
+  const spot = fallen?.spot ?? starSpot()
+  if (spot === undefined || pawn.health <= 0 || onZipline(pawn.entity)) {
+    return false
+  }
+  if (Math.abs(pawn.position.z - spot.z) > reachHeight) return false
+  const x = spot.x - pawn.position.x
+  const y = spot.y - pawn.position.y
+  const far = Math.hypot(x, y)
+  if (far <= closeBy) return true
+  const yaw = (pawn.eyeAngles.yaw * Math.PI) / 180
+  return (
+    far <= reach && (x * Math.cos(yaw) + y * Math.sin(yaw)) / far >= aimedAt
+  )
+}
+
+onMelee(({ attackerPlayer, hits }) => {
+  if (left === undefined || paused) return
+  const who = bySlot(attackerPlayer.slot)
+  const pawn = who?.player.pawn()
+  if (who === undefined || pawn === undefined) return
+  if (carrier === undefined) {
+    const justFell =
+      fallen !== undefined && fallen.seconds > groundSeconds - knockRest
+    if (!justFell && strikes(pawn)) take(who)
+    return
+  }
+  const victim = bySlot(carrier)
+  const target = victim?.player.pawn()
+  if (
+    victim !== undefined &&
+    target !== undefined &&
+    target.team !== pawn.team &&
+    hits.includes(target.entity)
+  ) {
+    knockOut(victim, target.position, who)
+  }
+})
+
+onInput((player, pressed) => {
+  if (left === undefined || paused || player.slot !== carrier) return
+  if ((pressed & Buttons.parry) === 0n) return
+  toMiddle(`${bySlot(carrier)?.name ?? 'Носитель'} сбрасывает её`)
+})
 
 function onZipline(entity: number): boolean {
   return modifierState(entity, 'MODIFIER_STATE_USING_ZIPLINE')
@@ -404,6 +493,7 @@ function follow(dt: number): void {
         ? `★ ЗВЕЗДА ★\n${who.name}`
         : `ВЕРНИСЬ В КРУГ: ${remaining}\n${who.name}`,
     rise: 150,
+    starRise: 100,
     scale: 2.5,
     beam: false,
   })

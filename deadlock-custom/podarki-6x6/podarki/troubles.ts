@@ -123,9 +123,10 @@ const troubles: readonly Trouble[] = [
   {
     names: ['кулаки', 'fists'],
     title: 'Кулачный бой',
-    text: 'Стволы молчат целую минуту',
+    text: 'Стволы молчат целую минуту, парировать можно',
     seconds: 60,
-    states: ['MODIFIER_STATE_SHOOTING_DISABLED'],
+    // Without the second state a hero who cannot shoot cannot parry either.
+    states: ['MODIFIER_STATE_SHOOTING_DISABLED', 'MODIFIER_STATE_FORCE_CAN_PARRY'],
   },
   {
     names: ['звезда', 'star'],
