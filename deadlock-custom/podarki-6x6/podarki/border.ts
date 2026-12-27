@@ -42,14 +42,15 @@ let last: Vector | undefined
 /** zoneDepth is where the lines lie, as a part of each half. */
 let zoneDepth = 0
 let up = false
-let laid = 0
+/** drawn has a mark for each piece, # laid or . skipped, for the log. */
+let drawn = ''
 
 /** raiseBorder starts laying the lines at a depth, unless they stand. */
 export function raiseBorder(depth: number): void {
   if (up) return
   up = true
   zoneDepth = depth
-  laid = 0
+  drawn = ''
   last = undefined
   plan = []
   for (const side of [-1, 1] as const) {
@@ -63,25 +64,30 @@ export function raiseBorder(depth: number): void {
 export function tickBorder(): void {
   if (plan.length === 0) return
   for (const { side, across } of plan.splice(0, perFrame)) {
-    if (across === -reachAcross) last = undefined
+    if (across === -reachAcross) {
+      last = undefined
+      drawn += ' '
+    }
     const spot = acrossField(side * zoneDepth, across)
     const at = spot && streetUnder(spot)
-    if (at !== undefined && last !== undefined) lay(last, at, side)
+    const whole =
+      at !== undefined && last !== undefined && lay(last, at, side)
+    drawn += whole ? '#' : '.'
     last = at
   }
-  if (plan.length === 0) log(`zone border: ${laid} pieces`)
+  if (plan.length === 0) log(`zone border:${drawn}`)
 }
 
-/** lay draws the piece between two spots on the street. */
-function lay(from: Vector, to: Vector, side: Side): void {
-  if (Math.abs(to.z - from.z) > maxRise) return
-  laid++
+/** lay draws the piece between two spots, unless the step is too high. */
+function lay(from: Vector, to: Vector, side: Side): boolean {
+  if (Math.abs(to.z - from.z) > maxRise) return false
   strip(from, to, 6, 0)
 
   // Upright text reads from its left, so for a viewer in the middle the line
   // toward team 3 runs the other way.
   if (side === 1) strip(to, from, uprightHeight, 90)
   else strip(from, to, uprightHeight, 90)
+  return true
 }
 
 /** strip writes the dashes from one spot to another, rise over the street. */

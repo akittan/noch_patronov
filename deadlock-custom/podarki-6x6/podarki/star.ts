@@ -3,6 +3,7 @@
 // but only in the middle of the map. Killing the carrier takes the Star, and
 // carrying it home sends it back to the middle.
 import {
+  Buttons,
   log,
   modifierState,
   onKill,
@@ -39,6 +40,9 @@ const carrierTakes = 1.2
  * who won the Star on a zipline jump off.
  */
 const zipSeconds = 3
+
+/** jumpEvery is the seconds between the jumps that take them off it. */
+const jumpEvery = 0.25
 
 /** soulsPerStep is what the carrier earns for each stepSeconds of holding. */
 const soulsPerStep = 25
@@ -144,6 +148,7 @@ function settle(slot: number | undefined): void {
 }
 
 function toMiddle(why: string): void {
+  log('star back to the middle:', why)
   bySlot(carrier)?.player.centerText('')
   settle(undefined)
   announce(() => ['Звезда снова в центре', why])
@@ -160,7 +165,7 @@ function take(who: Connection): void {
   }
   announce((each) =>
     each.player.slot === who.player.slot
-      ? ['Звезда у тебя!', 'Держись в золотых границах. Канатка запрещена, урона получаешь больше на 20%']
+      ? ['Звезда у тебя!', 'Держись в золотых границах. С канатки сбросит, урона получаешь больше на 20%']
       : each.player.pawn()?.team === team
         ? [`Звезда у ${who.name}`, 'Это свои, защищайте']
         : [`Звезда у ${who.name}`, 'Убей и забери'],
@@ -327,10 +332,15 @@ function follow(dt: number): void {
 
   setBurden(pawn.entity, carrierTakes)
 
-  // The game should refuse the zipline. Where it does not, the Star leaves.
+  // The game lets the carrier board a zipline, so jump off for them, and send
+  // the Star back if that fails.
   if (onZipline(pawn.entity)) {
     if (zipped === 0) log(`${who.name} rides a zipline with the star`)
+    const steps = Math.floor(zipped / jumpEvery)
     zipped += dt
+    if (Math.floor(zipped / jumpEvery) !== steps) {
+      who.player.press(Buttons.jump)
+    }
     const ride = zipSeconds - zipped
     if (ride <= 0) toMiddle('С ней нельзя ездить по канатке')
     else warn(who, `Спрыгни с канатки: ${Math.ceil(ride)}`)
@@ -340,7 +350,10 @@ function follow(dt: number): void {
   // Pay for the middle only.
   const deep = depth(pawn.position)
   if (deep <= middleDepth) {
-    if (warned) who.player.centerText('')
+    if (warned) {
+      who.player.centerText('')
+      log(`${who.name} is back, ${zipped.toFixed(1)} s on ziplines`)
+    }
     warned = false
     outside = 0
     inBase = 0
