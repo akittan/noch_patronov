@@ -32,6 +32,14 @@ export function setPerks(
   perkTakes = take
 }
 
+/** burden is the hero who takes more damage for carrying the Star. */
+let burden: { entity: number; takes: number } | undefined
+
+/** setBurden puts the burden on one hero, or takes it off with undefined. */
+export function setBurden(entity: number | undefined, takes = 1): void {
+  burden = entity === undefined ? undefined : { entity, takes }
+}
+
 let now = 0
 
 export function setEffect(
@@ -85,6 +93,7 @@ onDamage((hit) => {
     (deals.get(hit.attacker) ?? 1) *
     (perkDeals.get(hit.attacker) ?? 1) *
     (takes.get(hit.victim) ?? 1) *
-    (perkTakes.get(hit.victim) ?? 1)
+    (perkTakes.get(hit.victim) ?? 1) *
+    (hit.victim === burden?.entity ? burden.takes : 1)
   return multiplier === 1 ? undefined : { amount: hit.amount * multiplier }
 })

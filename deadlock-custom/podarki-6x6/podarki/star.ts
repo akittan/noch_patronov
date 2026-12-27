@@ -11,6 +11,8 @@ import {
 } from 'modlock'
 
 import { forgetBeacon, hideBeacon, showBeacon } from './beacon'
+import { dropBorder, forgetBorder, raiseBorder, tickBorder } from './border'
+import { setBurden } from './effects'
 import { depth, starSpot, survey } from './field'
 import { want } from './holds'
 import { forgetOutline, outline } from './outline'
@@ -26,6 +28,17 @@ const outsideSeconds = 30
 
 /** baseSeconds is how long it may stay at a base. */
 const baseSeconds = 10
+
+/**
+ * carrierTakes multiplies the damage the carrier takes; 1.2 is 20% more.
+ */
+const carrierTakes = 1.2
+
+/**
+ * zipSeconds is how long one carrier may ride ziplines in all. It lets a hero
+ * who won the Star on a zipline jump off.
+ */
+const zipSeconds = 3
 
 /** soulsPerStep is what the carrier earns for each stepSeconds of holding. */
 const soulsPerStep = 25
@@ -66,6 +79,10 @@ let deadFor = 0
 let outside = 0
 let inBase = 0
 let earned = 0
+let zipped = 0
+
+/** warned is true while the carrier's screen shows a countdown. */
+let warned = false
 let nextNews = 60
 
 function everyone(text: string): void {
@@ -117,6 +134,9 @@ function settle(slot: number | undefined): void {
   outside = 0
   inBase = 0
   earned = 0
+  zipped = 0
+  warned = false
+  setBurden(undefined)
   if (slot === undefined) {
     want('star', new Map())
     outline(undefined)
@@ -140,7 +160,7 @@ function take(who: Connection): void {
   }
   announce((each) =>
     each.player.slot === who.player.slot
-      ? ['Звезда у тебя!', 'Держись в центре карты, домой её нести нельзя']
+      ? ['Звезда у тебя!', 'Держись в золотых границах. Канатка запрещена, урона получаешь больше на 20%']
       : each.player.pawn()?.team === team
         ? [`Звезда у ${who.name}`, 'Это свои, защищайте']
         : [`Звезда у ${who.name}`, 'Убей и забери'],
@@ -151,6 +171,7 @@ function take(who: Connection): void {
 export function startStar(): boolean {
   if (!survey() && starSpot() === undefined) return false
   paused = false
+  raiseBorder(middleDepth)
   if (left !== undefined) return true
   left = roundSeconds
   nextNews = 60
@@ -169,6 +190,7 @@ export function pauseStar(): void {
   settle(undefined)
   paused = true
   hideBeacon()
+  dropBorder()
 }
 
 /** setRound changes the hunt's length, also of a running one. */
@@ -181,6 +203,7 @@ export function setRound(minutes: number): void {
 /** resetStar forgets the hunt when a new map loads. */
 export function resetStar(): void {
   forgetBeacon()
+  forgetBorder()
   forgetOutline()
   left = undefined
   paused = false
@@ -211,12 +234,14 @@ function finish(): void {
   bySlot(carrier)?.player.centerText('')
   settle(undefined)
   hideBeacon()
+  dropBorder()
   left = undefined
 }
 
 /** tickStar moves the hunt on by dt seconds. */
 export function tickStar(dt: number): void {
   if (left === undefined || paused) return
+  tickBorder()
   left -= dt
   if (left <= 0) {
     finish()
@@ -245,7 +270,9 @@ function waitForHero(): void {
   let nearest = reach
   for (const who of players()) {
     const pawn = who.player.pawn()
-    if (pawn === undefined || pawn.health <= 0) continue
+    if (pawn === undefined || pawn.health <= 0 || onZipline(pawn.entity)) {
+      continue
+    }
     if (Math.abs(pawn.position.z - spot.z) > reachHeight) continue
     const far = Math.hypot(
       pawn.position.x - spot.x,
@@ -257,6 +284,15 @@ function waitForHero(): void {
     }
   }
   if (best !== undefined) take(best)
+}
+
+function warn(who: Connection, text: string): void {
+  warned = true
+  who.player.centerText(text)
+}
+
+function onZipline(entity: number): boolean {
+  return modifierState(entity, 'MODIFIER_STATE_USING_ZIPLINE')
 }
 
 function follow(dt: number): void {
@@ -289,10 +325,23 @@ function follow(dt: number): void {
     ]),
   )
 
+  setBurden(pawn.entity, carrierTakes)
+
+  // The game should refuse the zipline. Where it does not, the Star leaves.
+  if (onZipline(pawn.entity)) {
+    if (zipped === 0) log(`${who.name} rides a zipline with the star`)
+    zipped += dt
+    const ride = zipSeconds - zipped
+    if (ride <= 0) toMiddle('С ней нельзя ездить по канатке')
+    else warn(who, `Спрыгни с канатки: ${Math.ceil(ride)}`)
+    return
+  }
+
   // Pay for the middle only.
   const deep = depth(pawn.position)
   if (deep <= middleDepth) {
-    if (outside > 0) who.player.centerText('')
+    if (warned) who.player.centerText('')
+    warned = false
     outside = 0
     inBase = 0
     score.set(pawn.team, (score.get(pawn.team) ?? 0) + dt)
@@ -315,7 +364,7 @@ function follow(dt: number): void {
     home ? baseSeconds - inBase : Infinity,
   )
   if (remaining <= 0) toMiddle(`${who.name} не удержал её в центре карты`)
-  else who.player.centerText(`Вернись в центр: ${Math.ceil(remaining)}`)
+  else warn(who, `Вернись в центр: ${Math.ceil(remaining)}`)
 }
 
 onKill((kill) => {

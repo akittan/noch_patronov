@@ -33,6 +33,9 @@ let chosen: Vector | undefined
 /** found is the middle's floor, or undefined before the survey. */
 let found: Vector | undefined
 
+/** lanesAt is the height of the lanes, measured while the Walkers stand. */
+let lanesAt = 0
+
 /** baseOf averages where one team's entities of a class stand. */
 function baseOf(className: string, team: number): Vector | undefined {
   const sum = { x: 0, y: 0, z: 0 }
@@ -68,7 +71,8 @@ export function survey(): boolean {
       half: length / 2,
     }
     chosen = savedSpot()
-    found = streetIn(field.middle)
+    lanesAt = laneHeight(field.middle.z)
+    found = streetUnder(field.middle) ?? field.middle
     log(
       `field from ${className}: half ${Math.round(field.half)}, star at`,
       where(chosen ?? found),
@@ -82,19 +86,29 @@ export function survey(): boolean {
 const headroom = 250
 
 /**
- * streetIn finds the street under a point. The middle of the map has roofs
+ * streetUnder finds the street under a point. The middle of the map has roofs
  * over it and rooms below, so of all floors one above the other it takes the
  * one nearest the height of the lanes, which the Walkers stand on.
  */
-function streetIn(at: Vector): Vector {
+export function streetUnder(at: Vector): Vector | undefined {
+  const [best] = floorsIn(at, lanesAt).sort(
+    (a, b) => Math.abs(a - lanesAt) - Math.abs(b - lanesAt),
+  )
+  return best === undefined ? undefined : { ...at, z: best }
+}
+
+/** laneHeight averages the Walkers' height, or gives other without them. */
+function laneHeight(other: number): number {
   const heights = [2, 3]
     .map((team) => baseOf('npc_boss_tier2', team)?.z)
     .filter((z) => z !== undefined)
-  const lanes =
-    heights.length === 0
-      ? at.z
-      : heights.reduce((sum, z) => sum + z, 0) / heights.length
+  return heights.length === 0
+    ? other
+    : heights.reduce((sum, z) => sum + z, 0) / heights.length
+}
 
+/** floorsIn lists the floors at a point, from the top down. */
+function floorsIn(at: Vector, lanes: number): number[] {
   // Go down from floor to floor, stepping through whatever is solid.
   const floors: number[] = []
   const bottom = lanes - 2000
@@ -117,14 +131,18 @@ function streetIn(at: Vector): Vector {
     from = z - 5
     roof = from
   }
-  log(
-    `lanes at ${Math.round(lanes)}, floors in the middle:`,
-    floors.map((z) => Math.round(z)).join(' ') || 'none',
-  )
-  const [best = lanes] = [...floors].sort(
-    (a, b) => Math.abs(a - lanes) - Math.abs(b - lanes),
-  )
-  return { ...at, z: best }
+  return floors
+}
+
+/** acrossField names a point by its depth toward a base and its side offset. */
+export function acrossField(deep: number, across: number): Vector | undefined {
+  if (field === undefined) return undefined
+  const { middle, toward, half } = field
+  return {
+    x: middle.x + toward.x * deep * half - toward.y * across,
+    y: middle.y + toward.y * deep * half + toward.x * across,
+    z: lanesAt,
+  }
 }
 
 /** savedSpot reads the spot an earlier /center saved. */
