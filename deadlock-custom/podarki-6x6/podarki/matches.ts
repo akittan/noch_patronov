@@ -1,16 +1,14 @@
 // matches starts the next match on the same server. Loading the map again keeps
 // the players connected, but only while the match still runs: once the game has
 // gone to PostGame, any map load crashes the server. So the match never really
-// ends. The hit that would kill a Patron for good is blocked, its team loses,
-// and the next match loads from there.
+// ends. The hit that would take a Patron's last health is blocked, its team
+// loses, and the next match loads from there. This goes for the Patron's first
+// life too, since the game may end the match without giving it a second.
 import { findEntities, log, onDamage, players, readField } from 'modlock'
 import { run, set } from 'modlock/console'
 
 /** postGame is EGameState_PostGame; later states are the match's end too. */
 const postGame = 8
-
-/** lastPhase is ETier3Phase_Phase2, the Patron's second and last life. */
-const lastPhase = 1
 
 /** restSeconds is how long everyone looks at the result. */
 const restSeconds = 10
@@ -99,9 +97,8 @@ function look(): void {
 onDamage((hit) => {
   if (!patrons.has(hit.victim) || hit.amount <= 0) return
   if (loading || rest !== undefined) return { block: true }
-  if (phaseOf(hit.victim) !== lastPhase) return
   const health = healthOf(hit.victim)
-  if (health > hit.amount * safety) return
+  if (health <= 0 || health > hit.amount * safety) return
   log(`last hit on a patron: ${Math.round(hit.amount)} of ${health}`)
   finish(teamOf(hit.victim))
   return { block: true }
