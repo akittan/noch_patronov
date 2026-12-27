@@ -1,6 +1,8 @@
 // effects keeps the timed damage buffs and debuffs and applies them to hits.
 import { onDamage, type Player } from 'modlock'
 
+import { gateClosed } from './gate'
+
 /** Side says whether an effect changes the damage a hero deals or takes. */
 type Side = 'deal' | 'take'
 
@@ -78,6 +80,7 @@ function refresh(): void {
 }
 
 onDamage((hit) => {
+  if (gateClosed()) return { amount: 0 }
   const multiplier =
     (deals.get(hit.attacker) ?? 1) *
     (perkDeals.get(hit.attacker) ?? 1) *

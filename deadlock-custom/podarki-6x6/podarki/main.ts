@@ -5,7 +5,7 @@
 //
 // The host types in the game's chat:
 //   /points NAME N      set a player's points; without words, list everyone's
-//   /go                 give the starting bonuses, start the gifts and the hunt
+//   /go                 let the match begin, give the starting bonuses, start the gifts and the hunt
 //   /stop               stop the gifts, the hunt and a running trouble
 //   /trouble NAME       start a trouble for everyone; without a name, list them
 //   /time MINUTES       change the hunt's length
@@ -29,6 +29,7 @@ import { set } from 'modlock/console'
 import { cards, type Card } from './cards'
 import { forget, tick } from './effects'
 import { chooseSpot, forgetField, survey } from './field'
+import { closeGate, openGate, tickGate } from './gate'
 import { forgetHolds } from './holds'
 import { hostSteamIds } from './hosts'
 import {
@@ -199,6 +200,7 @@ hostCommand('points', points)
 hostCommand('очки', points)
 
 hostCommand('go', (host) => {
+  openGate()
   started = true
   nextRound = now + interval
   warned = false
@@ -276,6 +278,7 @@ onPlayerLeave(({ connection }) => forget(connection.player))
 onWorld(() => {
   // A guest who steps away on stream should not be thrown out of the match.
   set('citadel_afk_detection_enabled', false)
+  closeGate()
   started = false
   nextRound = undefined
   owed.clear()
@@ -295,6 +298,7 @@ onFrame(({ timeSeconds }) => {
   now = timeSeconds
   const dt = Math.min(0.5, Math.max(0, now - (lastFrame ?? now)))
   lastFrame = now
+  tickGate(dt)
   tickStar(dt)
   tickTrouble(dt)
   if (now - lastTick < 0.5 && now >= lastTick) return
