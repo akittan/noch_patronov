@@ -64,16 +64,16 @@ const groundSeconds = 10
 const knockRest = 0.4
 
 /**
- * carrierStates make the carrier visible to enemies and keep them from
- * simply running away: no sprint.
+ * carrierStates show the carrier to enemies, through walls too, and keep them
+ * from simply running away: no sprint. The glow is the game's own, on top of
+ * the golden outline, which a client may leave out on an enemy. Teammates see
+ * each other through walls anyway.
  */
 const carrierStates = [
   'MODIFIER_STATE_VISIBLE_TO_ENEMY',
+  'MODIFIER_STATE_GLOW_THROUGH_WALLS_TO_ENEMY',
   'MODIFIER_STATE_SPRINT_DISABLED',
 ]
-
-/** enemyGlow is the game's own outline, for when the golden one is refused. */
-const enemyGlow = 'MODIFIER_STATE_GLOW_THROUGH_WALLS_TO_ENEMY'
 
 /** roundSeconds is how long the hunt lasts. */
 let roundSeconds = 20 * 60
@@ -497,13 +497,8 @@ function follow(dt: number): void {
     scale: 2.5,
     beam: false,
   })
-  const golden = outline(pawn.entity)
-  want(
-    'star',
-    new Map([
-      [pawn.entity, golden ? carrierStates : [...carrierStates, enemyGlow]],
-    ]),
-  )
+  outline(pawn.entity)
+  want('star', new Map([[pawn.entity, carrierStates]]))
   setBurden(pawn.entity, carrierTakes)
 }
 
