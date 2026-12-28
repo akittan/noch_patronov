@@ -58,6 +58,17 @@ const numbers = {
   bots: ['прятки', 'боты ', 'Добавить ботов (0 убирает)', 0, 11],
 }
 
+/**
+ * An answer stays doneSeconds, as the panel's last line repeats it, or
+ * troubleSeconds when something did not work, and a menu nobody used menuSeconds.
+ */
+const doneSeconds = 4
+const troubleSeconds = 15
+const menuSeconds = 180
+
+/** refusal finds the answers that say why nothing happened. */
+const refusal = /сначала|напиши|нельзя|никого|не отве|не наш|не вид|нет |ошибк|идут прятки|уже /i
+
 /** risky are the orders that ask again before they run. */
 const risky = {
   stop: ['stop', '', 'Поставить на паузу? Беды и подарки остановятся, прятки закончатся без очков.'],
@@ -311,13 +322,22 @@ export function createPult({ call, say, channel, troubles, queue }) {
   const reply = (event, type, data) =>
     call('POST', `/interactions/${event.id}/${event.token}/callback`, { type, data })
 
-  const whisper = (event, content, components = []) =>
-    reply(event, 4, {
+  /** fade takes the answer to a press away, so that answers do not pile up. */
+  function fade(event, seconds) {
+    const path = `/webhooks/${event.application_id}/${event.token}/messages/@original`
+    // It may be gone already, when a button on it was pressed since.
+    setTimeout(() => call('DELETE', path).catch(() => {}), seconds * 1000)
+  }
+
+  async function whisper(event, content, components = []) {
+    await reply(event, 4, {
       content,
       components,
       flags: hidden,
       allowed_mentions: { parse: [] },
     })
+    fade(event, components.length > 0 ? menuSeconds : troubleSeconds)
+  }
 
   /** act runs an order, or a function in its place, and tells the presser, and the panel, how it went. */
   async function act(event, label, name, args, update = false) {
@@ -333,6 +353,7 @@ export function createPult({ call, say, channel, troubles, queue }) {
       components: [],
       allowed_mentions: { parse: [] },
     })
+    fade(event, refusal.test(answer) ? troubleSeconds : doneSeconds)
     // The mod writes the match right after an order.
     await refresh()
   }
@@ -498,7 +519,8 @@ export function createPult({ call, say, channel, troubles, queue }) {
         return act(event, label, name, args, true)
       }
       case 'no':
-        return reply(event, 7, { content: 'Отменено.', components: [] })
+        await reply(event, 7, { content: 'Отменено.', components: [] })
+        return fade(event, 1)
       case 'trouble':
         if (!(chosen in troubles)) return
         return act(event, `Беда «${chosen}»`, 'беда', chosen)
