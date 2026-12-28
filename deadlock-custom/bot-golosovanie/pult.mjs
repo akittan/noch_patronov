@@ -164,7 +164,7 @@ function describe(state, last) {
     ]) {
       const names = state.players
         .filter((who) => who.team === team)
-        .map((who) => `${clean(cut(who.name, 24))} (очков ${who.points}${who.away ? ', вышел' : ''})${who.streamer || who.host ? ' 🎥' : ''}`)
+        .map((who) => `${clean(cut(who.name, 24))} (очков ${who.points}${who.away ? ', вышел' : ''})${who.streamer || who.host ? ' 🎥' : who.friend ? ' 💎' : ''}`)
       if (names.length > 0) lines.push(`${title}: ${names.join(', ')}`)
     }
   }
@@ -188,6 +188,13 @@ export function createPult({ call, say, channel, troubles, queue }) {
   let last
   let post
   let shown
+
+  /** places says how many viewers there is room for. */
+  function places() {
+    const seats = readState()?.seats
+    if (!seats?.guarded) return ''
+    return `Свободных мест: ${Math.max(0, seats.limit - seats.viewers)} (обновляется раз в полминуты). `
+  }
 
   function panel() {
     const state = readState()
@@ -372,6 +379,7 @@ export function createPult({ call, say, channel, troubles, queue }) {
         : [
             row(
               button(id('streamer'), who.streamer ? 'Убрать отметку «Стример»' : 'Стример: место всегда есть', 3),
+              button(id('friend'), who.friend ? 'Убрать «Блат»' : 'Блат: зритель без кода', 3),
               button(id('kick'), 'Выгнать на 10 минут', 4),
             ),
           ]),
@@ -404,6 +412,8 @@ export function createPult({ call, say, channel, troubles, queue }) {
         return run('начать прятки, он прячется', 'прятки', `прячусь #${slot}`)
       case 'streamer':
         return run('стример', 'streamer', `#${slot}`)
+      case 'friend':
+        return run('блат', 'friend', `#${slot}`)
       case 'kick':
         return run('выгнать', 'kick', `#${slot}`)
       case 'center':
@@ -465,7 +475,7 @@ export function createPult({ call, say, channel, troubles, queue }) {
         return act(event, 'Впускать по кодам', 'door', 'on')
       case 'call':
         if (!queue()) return
-        return whisper(event, `В очереди: ${queue().size()}. Сколько позвать?`, [
+        return whisper(event, `В очереди: ${queue().size()}. ${places()}Сколько позвать?`, [
           row(
             select(
               'p:next',

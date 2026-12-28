@@ -14,6 +14,9 @@ import { keyOf } from './points'
 /** streamersFile holds the marked accounts, on the server alone. */
 const streamersFile = 'streamers.txt'
 
+/** friendsFile holds the favourite viewers' accounts, on the server alone. */
+const friendsFile = 'friends.txt'
+
 /** doorFile exists with a 1 in it while the door is closed. */
 const doorFile = 'door.txt'
 
@@ -37,6 +40,12 @@ let viewerSeats = 6
 
 const streamers = new Set<string>()
 
+/**
+ * friends are favourite viewers: they need no code, always get in and are never
+ * shown out with the others, but take a viewer's place and play as one.
+ */
+const friends = new Set<string>()
+
 /** seats maps each seated viewer to when they were last here. */
 const seats = new Map<string, number>()
 
@@ -57,8 +66,13 @@ const asked = new Map<string, number>()
 const leaving = new Map<string, number>()
 
 export function loadStreamers(): void {
-  for (const line of (readFile(streamersFile) ?? '').split('\n')) {
-    if (/^\d+$/.test(line.trim())) streamers.add(line.trim())
+  for (const [file, list] of [
+    [streamersFile, streamers],
+    [friendsFile, friends],
+  ] as const) {
+    for (const line of (readFile(file) ?? '').split('\n')) {
+      if (/^\d+$/.test(line.trim())) list.add(line.trim())
+    }
   }
   closed = readFile(doorFile)?.trim() === '1'
 }
@@ -72,21 +86,47 @@ export function isStreamer(who: Connection): boolean {
   return streamers.has(keyOf(who))
 }
 
-/** markStreamer marks a person, or takes the mark back, and says which. */
-export function markStreamer(who: Connection): string {
-  if (who.bot || who.steamId === 0n) return 'Бота нельзя отметить.'
+/** isFriend reports whether this is a viewer who may always come and stay. */
+export function isFriend(who: Connection): boolean {
+  return friends.has(keyOf(who))
+}
+
+/** mark puts a person into one of the two lists, or takes them out of it. */
+function mark(who: Connection, list: Set<string>): boolean {
   const key = keyOf(who)
-  const marked = !streamers.delete(key)
+  const marked = !list.delete(key)
   if (marked) {
-    streamers.add(key)
+    streamers.delete(key)
+    friends.delete(key)
+    list.add(key)
     seats.delete(key)
     barred.delete(key)
     leaving.delete(key)
+    asked.delete(key)
   }
-  writeFile(streamersFile, [...streamers].map((each) => `${each}\n`).join(''))
+  save(streamersFile, streamers)
+  save(friendsFile, friends)
   return marked
+}
+
+function save(file: string, list: Set<string>): void {
+  writeFile(file, [...list].map((each) => `${each}\n`).join(''))
+}
+
+/** markStreamer marks a person, or takes the mark back, and says which. */
+export function markStreamer(who: Connection): string {
+  if (who.bot || who.steamId === 0n) return 'Бота нельзя отметить.'
+  return mark(who, streamers)
     ? `${who.name}: стример, место всегда есть.`
     : `${who.name}: теперь зритель.`
+}
+
+/** markFriend does the same for a favourite viewer. */
+export function markFriend(who: Connection): string {
+  if (who.bot || who.steamId === 0n) return 'Бота нельзя отметить.'
+  return mark(who, friends)
+    ? `${who.name}: блат, заходит всегда, играет за зрителей.`
+    : `${who.name}: теперь обычный зритель.`
 }
 
 export function setSeats(count: number): void {
@@ -184,7 +224,7 @@ export function showOut(who: Connection): string {
   seats.delete(key)
   leaving.delete(key)
   tickets.delete(key)
-  if (!streamers.has(key)) barred.set(key, Date.now() + barSeconds * 1000)
+  if (!streamers.has(key) && !friends.has(key)) barred.set(key, Date.now() + barSeconds * 1000)
   kick(who)
   return `${who.name}: на выход.`
 }
@@ -193,7 +233,7 @@ export function showOut(who: Connection): string {
 export function releaseViewers(isHost: (who: Connection) => boolean): string {
   if (streamers.size === 0) return 'Сначала отметь стримеров, иначе выйдут и они.'
   const viewers = players().filter(
-    (who) => !who.bot && !isHost(who) && !isStreamer(who),
+    (who) => !who.bot && !isHost(who) && !isStreamer(who) && !isFriend(who),
   )
   for (const who of viewers) showOut(who)
   seats.clear()
@@ -240,6 +280,10 @@ export function checkSeats(isHost: (who: Connection) => boolean): void {
     const guest = !isHost(who) && !streamers.has(key)
     if (!guest) {
       seats.delete(key)
+      continue
+    }
+    if (friends.has(key)) {
+      seats.set(key, now)
       continue
     }
     if (needsCode(who, key, now)) continue

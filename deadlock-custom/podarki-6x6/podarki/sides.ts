@@ -16,7 +16,7 @@ import {
 
 import { nearStar } from './field'
 import { keyOf } from './points'
-import { guarded, isStreamer } from './seats'
+import { guarded, isFriend, isStreamer } from './seats'
 
 /** sidesFile holds a 0 while the sorting is off. */
 const sidesFile = 'sides.txt'
@@ -96,8 +96,9 @@ function plan(isHost: (who: Connection) => boolean): Map<Connection, number> {
     count.set(team, (count.get(team) ?? 0) + 1)
     goals.set(who, team)
   }
-  // Those who have their team stay ahead of someone new.
-  const known = (who: Connection) => (sorted.has(keyOf(who)) ? 0 : 1)
+  // Those who have their team stay ahead of someone new, and then favourites.
+  const known = (who: Connection) =>
+    sorted.has(keyOf(who)) ? 0 : isFriend(who) ? 1 : 2
   const byAge = (one: Connection, two: Connection) => known(one) - known(two)
   for (const who of streamers.toSorted(byAge)) seat(who, ours, theirs)
   for (const who of here.toSorted(byAge)) {

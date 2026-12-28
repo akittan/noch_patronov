@@ -21,6 +21,7 @@
 //   /gift NAME [CARD]   give one player a random gift, or the card named
 //   /curse NAME [CARD]  give one player random coal, or the card named
 //   /streamer NAME      keep a place for a streamer, or take the mark back
+//   /friend NAME        let a favourite viewer always in, or take that back
 //   /kick NAME          show a player out for ten minutes
 //   /release            show every viewer out, for the next ones to come
 //   /door ON            ask new viewers for a code from the bot (on, off)
@@ -82,8 +83,10 @@ import {
 import {
   addCodes,
   checkSeats,
+  isFriend,
   isStreamer,
   loadStreamers,
+  markFriend,
   markStreamer,
   releaseViewers,
   seatState,
@@ -640,6 +643,11 @@ hostCommand('streamer', (host, args) => {
   if (who !== undefined) host.chat(markStreamer(who))
 })
 
+hostCommand('friend', (host, args) => {
+  const who = find(host, args)
+  if (who !== undefined) host.chat(markFriend(who))
+})
+
 hostCommand('kick', (host, args) => {
   const who = find(host, args)
   if (who === undefined) return
@@ -684,6 +692,7 @@ function state(): object {
       team: who.player.pawn()?.team ?? 0,
       points: pointsOf(who),
       streamer: isStreamer(who),
+      friend: isFriend(who),
       host: isHost(who),
     })),
   }
