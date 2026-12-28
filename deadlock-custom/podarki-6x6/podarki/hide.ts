@@ -357,6 +357,21 @@ function homeOf(player: Player): Home {
 /** teamTries is how often a refused side is asked for again. */
 const teamTries = 4
 
+/**
+ * sureSeconds is how long after the warning about people without a hero a
+ * second press starts the round without them.
+ */
+const sureSeconds = 30
+
+/** warned is when the last such warning was given. */
+let warned = -Infinity
+
+/** late holds the slots of those who came in the middle of the round. */
+const late = new Set<number>()
+
+/** lateWait is the seconds until the next look for them. */
+let lateWait = 0
+
 /** caughtSeconds is how long a caught hider lies dead. */
 const caughtSeconds = 5
 
@@ -392,6 +407,13 @@ export function startHide(
     const pawn = who.player.pawn()
     return !who.away && pawn !== undefined && pawn.hero !== 0 && pawn.health > 0
   })
+  const slow = players().filter(
+    (who) => !who.bot && !who.away && !list.includes(who),
+  )
+  if (list.length >= 2 && slow.length > 0 && Date.now() - warned > sureSeconds * 1000) {
+    warned = Date.now()
+    return `Ещё без героя: ${slow.map(({ name }) => name).join(', ')}. Подожди их или нажми ещё раз, тогда начнём без них.`
+  }
   if (list.length < 2) return 'Нужно хотя бы два игрока. Для пробы можно добавить ботов.'
 
   // Bots cannot take the hunters' hero or side, so they hide if anyone else
@@ -409,6 +431,9 @@ export function startHide(
   }
   for (const who of chosen) hunted.add(keyOf(who))
 
+  warned = -Infinity
+  late.clear()
+  lateWait = 0
   round = {
     pair: nextPair,
     phase: 'move',
@@ -867,6 +892,7 @@ export function tickHide(dt: number): void {
     return
   }
   makeNoise(now, dt)
+  holdLate(now, dt)
   holdStates(now)
   now.shown -= dt
   if (now.shown <= 0) {
@@ -991,6 +1017,36 @@ function tickCaught(hider: Hider, dt: number): void {
   if (Math.floor(out / 3) !== Math.floor((out - dt) / 3)) player.respawn()
 }
 
+/**
+ * holdLate keeps those who are not in the round still where they appeared.
+ * Someone who lost the server and got another slot is one of them too.
+ */
+function holdLate(now: Round, dt: number): void {
+  lateWait -= dt
+  if (now.phase === 'move' || lateWait > 0) return
+  lateWait = 1
+  const playing = [...now.hunters, ...now.hiders]
+  for (const who of players()) {
+    const { player } = who
+    if (who.bot || who.away || !standing(player)) continue
+    if (playing.some((each) => each.player.slot === player.slot && each.key === keyOf(who))) {
+      continue
+    }
+    player.freeze(true)
+    if (late.has(player.slot)) continue
+    late.add(player.slot)
+    player.announce('Раунд уже идёт', 'Подожди на базе, в следующем ты играешь')
+    log(`slot ${player.slot} came late and waits`)
+  }
+}
+
+function releaseLate(): void {
+  for (const { player } of players()) {
+    if (late.has(player.slot)) player.freeze(false)
+  }
+  late.clear()
+}
+
 function holdStates(now: Round): void {
   const states = new Map<number, readonly string[]>()
   for (const { player } of now.hunters) {
@@ -1088,6 +1144,7 @@ export function endHide(): void {
   if (round === undefined) return
   const { hunters, hiders } = round
   round = undefined
+  releaseLate()
   want('hide', new Map())
   hidePanel()
   holdMatchClock(0)

@@ -68,7 +68,7 @@ const troubleSeconds = 15
 const menuSeconds = 180
 
 /** refusal finds the answers that say why nothing happened. */
-const refusal = /сначала|напиши|нельзя|никого|не отве|не наш|не вид|нет |ошибк|идут прятки|уже /i
+const refusal = /без героя|сначала|напиши|нельзя|никого|не отве|не наш|не вид|нет |ошибк|идут прятки|уже /i
 
 /** risky are the orders that ask again before they run. */
 const risky = {
