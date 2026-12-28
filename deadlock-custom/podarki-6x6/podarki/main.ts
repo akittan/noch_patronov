@@ -404,6 +404,16 @@ const hideNumbers: Record<
       return `Ищущих: ${value}.`
     },
   },
+  полёт: {
+    least: 0,
+    most: 1,
+    set: (value) => {
+      settings.fly = value
+      return value === 1
+        ? 'Пойманные смотрят сверху.'
+        : 'Пойманные стоят на базе.'
+    },
+  },
   скорость: {
     least: 100,
     most: 300,

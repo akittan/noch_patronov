@@ -81,6 +81,8 @@ const panelSize = 1.4
 
 /** settings are the numbers the host may change between rounds. */
 export const settings = {
+  /** fly is 1 when a caught hider flies the camera until the round is over. */
+  fly: 1,
   /** speed is the hunters' speed in percent, one of the speeds. */
   speed: 250,
   hunters: 3,
@@ -278,6 +280,8 @@ interface Hider {
   out: number | undefined
   /** parked is true once a caught hider stands at the base again. */
   parked: boolean
+  /** flying is 1 with the free camera, and below 0 the seconds until it. */
+  flying: number
   /** blocked are the buttons withheld from the hider now. */
   blocked: bigint
 }
@@ -371,6 +375,12 @@ const late = new Set<number>()
 
 /** lateWait is the seconds until the next look for them. */
 let lateWait = 0
+
+/** flySeconds is how long a hero stands again before the camera leaves it. */
+const flySeconds = 2
+
+/** flyHeight is how far over the middle the free camera starts. */
+const flyHeight = 1500
 
 /** caughtSeconds is how long a caught hider lies dead. */
 const caughtSeconds = 5
@@ -467,6 +477,7 @@ export function startHide(
         rest: 0,
         out: undefined,
         parked: false,
+        flying: 0,
         blocked: 0n,
       })),
     hits: [],
@@ -717,7 +728,9 @@ function catchHider(now: Round, hider: Hider, by: Hunter | undefined): void {
   const how = hunter === undefined ? 'погибает сам' : `ищет ${hunter.name}`
   log(`caught: ${hider.name}, ${hunter?.name ?? 'died'}`)
   everyone(`Попался: ${hider.name} (${how}). Прячутся ещё: ${alive(now).length}.`)
-  announce(hider.player, 'Тебя поймали', 'Ты оживёшь на базе и подождёшь там конца раунда')
+  announce(hider.player, 'Тебя поймали', settings.fly === 1
+      ? 'Оживёшь на базе, потом смотри сверху: WASD и мышь'
+      : 'Ты оживёшь на базе и подождёшь там конца раунда')
 }
 
 onMelee(({ attackerPlayer, hits }) => {
@@ -1004,17 +1017,41 @@ function tickCaught(hider: Hider, dt: number): void {
   const pawn = player.pawn()
   if (pawn !== undefined && pawn.health > 0) {
     // A second of grace for the kill to land.
-    if (hider.parked || out < 1) return
+    if (hider.parked || out < 1) {
+      if (hider.parked) fly(hider, dt)
+      return
+    }
     hider.parked = true
     undoom(pawn.entity)
     player.freeze(true)
+    hider.flying = -flySeconds
     log(`slot ${player.slot} waits at the base`)
     return
   }
+  if (hider.flying > 0) player.unwatch()
+  hider.flying = 0
   hider.parked = false
   if (out < caughtSeconds + 3) return
   // The game did not bring them back by itself, so ask now and then.
   if (Math.floor(out / 3) !== Math.floor((out - dt) / 3)) player.respawn()
+}
+
+/**
+ * fly gives a caught hider the free camera over the middle, once, a little
+ * after their hero stands again. The hero stays alive and still at the base,
+ * so the game never brings back a hero whose player looks elsewhere.
+ */
+function fly(hider: Hider, dt: number): void {
+  if (hider.flying >= 0) return
+  hider.flying += dt
+  if (hider.flying < 0) return
+  hider.flying = 0
+  const spot = starSpot()
+  if (settings.fly === 0 || spot === undefined) return
+  const above = { ...spot, z: spot.z + flyHeight }
+  const taken = hider.player.freeCamera(above, { pitch: 60, yaw: 90, roll: 0 })
+  if (taken) hider.flying = 1
+  log(`slot ${hider.player.slot} flies the camera:`, taken ? 'ok' : 'refused')
 }
 
 /**
@@ -1156,6 +1193,8 @@ export function endHide(): void {
     player.blockInput(0n)
   }
   setFreeForAll(false)
+
+  for (const { player, flying } of hiders) if (flying > 0) player.unwatch()
 
   // Everyone gets their own hero and team back; the caught ones too.
   setRespawnDelay()
