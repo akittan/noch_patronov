@@ -87,7 +87,7 @@ export const settings = {
 }
 
 /**
- * curseItem is the game's own Curse, which every hider gets for one use. Its
+ * curseItem is the game's own Cursed Relic, which every hider gets for one use. Its
  * target also stands still. R stops a hunter only for a hider without it.
  */
 const curseItem = 'upgrade_glitch'
@@ -136,7 +136,7 @@ const pairs: readonly [Pair, Pair] = [
     hider: {
       hero: 'hero_familiar',
       uses: new Map([[0, 'pillow']]),
-      text: '1 подушка, 2 инвиз на 5 секунд, Z курса: наведись на ищущего, он замрёт. Лезь в туннели',
+      text: '1 подушка, 2 инвиз на 5 секунд, Z курса: наведись на ищущего вблизи и кликни, он замрёт. Лезь в туннели',
     },
     hunter: {
       hero: 'hero_ratking',
@@ -152,7 +152,7 @@ const pairs: readonly [Pair, Pair] = [
     hider: {
       hero: 'hero_haze',
       uses: new Map([[1, 'smoke']]),
-      text: 'Дым даёт инвиз. Z курса: наведись на ищущего, он замрёт',
+      text: 'Дым даёт инвиз. Z курса: наведись на ищущего вблизи и кликни, он замрёт',
     },
     hunter: {
       hero: 'hero_bebop',
@@ -672,7 +672,7 @@ export function curse(player: Player): void {
   if (hider !== undefined) log(`${hider.name} asks for the curse`)
   if (hider === undefined || hider.cursed) return
   if (hider.armed) {
-    player.chat('Курса теперь предмет: наведись на ищущего и нажми Z.')
+    player.chat('Курса теперь предмет: нажми Z, наведись на ищущего вблизи и кликни.')
     return
   }
   const best = nearestHunter(round, player)
@@ -905,7 +905,7 @@ function showPanels(now: Round): void {
         who,
         !seeking
           ? `ПРЯЧЬСЯ: ${time}\nПотом 2: инвиз, ${curseKey(hider)}: курса`
-          : `ПРОДЕРЖИСЬ: ${time}\n${noise}${cloakLine(now, hider)}${curseKey(hider)}: курса ${hider.cursed ? 'потрачена' : 'готова'}`,
+          : `ПРОДЕРЖИСЬ: ${time}\n${noise}${cloakLine(now, hider)}${curseKey(hider)}: курса ${hider.cursed ? 'потрачена' : hider.armed ? 'готова, потом клик' : 'готова'}`,
         panelSize,
       )
     }
