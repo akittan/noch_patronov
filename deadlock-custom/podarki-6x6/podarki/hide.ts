@@ -489,27 +489,46 @@ function ready(player: Player, hero: string): boolean {
 
 /**
  * askForHeroes gives everyone who lacks it their hero, who appears at the
- * team's own base. A side that refuses a seventh player leaves them on
- * their old team, where the round goes on as a free for all.
+ * team's own base. The game may refuse a side a seventh hero. Then the player
+ * gets the hero on their old side, and moves over with it. A bot keeps its
+ * own hero, and only moves.
  */
 function askForHeroes(now: Round): void {
   now.asked++
+  const bots = botSlots()
   for (const { player, hero, team } of sides(now)) {
     const pawn = player.pawn()
-    if (ready(player, hero) && pawn?.team === team) continue
+    if (ready(player, hero) || (bots.has(player.slot) && standing(player))) {
+      if (pawn?.team !== team) moveOver(player, team)
+      continue
+    }
+    if (bots.has(player.slot)) {
+      player.respawn()
+      continue
+    }
     const old = pawn?.team
-    const wanted = now.asked > teamTries && (old === 2 || old === 3) ? old : team
-    if (ready(player, hero) && wanted === old) continue
+    const wanted = now.asked > 1 && (old === 2 || old === 3) ? old : team
     player.selectHero(hero, wanted)
   }
+}
+
+function botSlots(): Set<number> {
+  return new Set(
+    players().flatMap((who) => (who.bot ? [who.player.slot] : [])),
+  )
+}
+
+/** moveOver changes a hero's side, away from the bases, whose guards shoot. */
+function moveOver(player: Player, team: number): void {
+  const spot = nearStar(player.slot)
+  if (spot !== undefined) player.teleport(spot, facing(player))
+  if (!player.changeTeam(team)) log(`slot ${player.slot} stays on their side`)
 }
 
 /** tickHeroes waits for the heroes, and reports when the round may begin. */
 function tickHeroes(now: Round, dt: number): boolean {
   now.waited += dt
-  const bots = new Set(
-    players().flatMap((who) => (who.bot ? [who.player.slot] : [])),
-  )
+  const bots = botSlots()
   const missing = sides(now).filter(
     ({ player, hero, team }) =>
       !bots.has(player.slot) &&
@@ -609,7 +628,8 @@ function awaitHero(
   dt: number,
 ): void {
   if (Math.floor(lost / 1.5) === Math.floor((lost - dt) / 1.5)) return
-  if (player.pawn()?.hero === heroId(hero)) player.respawn()
+  const own = botSlots().has(player.slot) || player.pawn()?.hero === heroId(hero)
+  if (own) player.respawn()
   else player.selectHero(hero, team)
 }
 
@@ -1084,13 +1104,23 @@ export function endHide(): void {
   const all = [...hunters, ...hiders]
   for (const { player } of hiders) player.unwatch()
   for (const { player, armed } of hiders) if (armed) player.clearItems()
+  const bots = botSlots()
   const giveBack = () => {
     for (const { player, home } of all) {
       const pawn = player.pawn()
       if (home.hero === 0 || (pawn?.hero === home.hero && pawn.team === home.team)) {
         continue
       }
-      player.selectHero(home.hero, home.team)
+      if (standing(player) && (pawn?.hero === home.hero || bots.has(player.slot))) {
+        moveOver(player, home.team)
+      } else if (bots.has(player.slot)) player.respawn()
+      else if (
+        player.selectHero(home.hero, home.team) === undefined &&
+        (pawn?.team === 2 || pawn?.team === 3)
+      ) {
+        // The side is full, so the next try moves the hero over.
+        player.selectHero(home.hero, pawn.team)
+      }
     }
   }
   giveBack()
@@ -1099,13 +1129,14 @@ export function endHide(): void {
   let tries = 0
   const settle = () => {
     giveBack()
-    const lying = all.filter(({ key, player }) => {
+    const lying = all.filter(({ key, player, home }) => {
       const here = players().some(
         (who) => who.player.slot === player.slot && keyOf(who) === key,
       )
-      return here && (player.pawn()?.health ?? 0) <= 0
+      const away = home.hero !== 0 && player.pawn()?.team !== home.team
+      return here && (away || !standing(player))
     })
-    for (const { player } of lying) player.respawn()
+    for (const { player } of lying) if (!standing(player)) player.respawn()
     if (lying.length > 0 && ++tries < 6) {
       restore = { wait: 2, run: settle }
       return
