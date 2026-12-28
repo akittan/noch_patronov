@@ -26,6 +26,7 @@
 //   /release            show every viewer out, for the next ones to come
 //   /door ON            ask new viewers for a code from the bot (on, off)
 //   /codes N N ...      the bot's new codes
+//   /creeps N           creeps in a squad, 4 as usual, fewer when the server lags
 //   /sides ON           streamers on one team, viewers on the other (on, off)
 //   /seats N            change how many viewers may play at once
 //   /host NAME          let another player use these commands
@@ -659,6 +660,16 @@ hostCommand('release', (host) => host.chat(releaseViewers(isHost)))
 hostCommand('door', (host, args) => host.chat(setDoor(args !== 'off')))
 
 hostCommand('codes', (host, args) => host.chat(addCodes(args.split(' '))))
+
+hostCommand('creeps', (host, args) => {
+  const count = Number(args)
+  if (args === '' || !Number.isInteger(count) || count < 1 || count > 4) {
+    host.chat('Напиши число крипов в отряде от 1 до 4, обычно 4.')
+    return
+  }
+  set('citadel_trooper_squad_size', count)
+  host.chat(`Крипов в отряде: ${count}. Действует со следующей волны.`)
+})
 
 hostCommand('sides', (host, args) => host.chat(setSides(args !== 'off')))
 
