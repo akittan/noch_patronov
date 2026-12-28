@@ -57,6 +57,7 @@ import {
 } from './hide'
 import { forgetHolds } from './holds'
 import { hostSteamIds } from './hosts'
+import { frameBegins, frameEnds } from './lag'
 import { nextMatch, rememberMap, tickMatches } from './matches'
 import { hidePanel } from './panel'
 import {
@@ -647,6 +648,12 @@ onWorld((map) => {
 })
 
 onFrame(({ timeSeconds }) => {
+  frameBegins()
+  frame(timeSeconds)
+  frameEnds()
+})
+
+function frame(timeSeconds: number): void {
   now = timeSeconds
   const dt = Math.min(0.5, Math.max(0, now - (lastFrame ?? now)))
   lastFrame = now
@@ -691,4 +698,4 @@ onFrame(({ timeSeconds }) => {
     const line = pull(who, Math.random() < goodShare)
     if (line !== undefined) everyone(line)
   }
-})
+}

@@ -278,6 +278,8 @@ interface Round {
   readonly pair: Pair
   phase: 'move' | 'hide' | 'seek'
   left: number
+  /** shown is the seconds until the panels are brought up to date. */
+  shown: number
   /** noise is the seconds until the hiders make a sound. */
   noise: number
   hunters: Hunter[]
@@ -388,6 +390,7 @@ export function startHide(
     pair: nextPair,
     phase: 'move',
     left: heroSeconds,
+    shown: 0,
     noise: settings.noise,
     hunters: chosen.map((who) => ({
       key: keyOf(who),
@@ -761,7 +764,11 @@ export function tickHide(dt: number): void {
   }
   makeNoise(now, dt)
   holdStates(now)
-  showPanels(now)
+  now.shown -= dt
+  if (now.shown <= 0) {
+    now.shown = 0.25
+    showPanels(now)
+  }
   // The game's own clock over everyone's screen counts the phase down.
   holdMatchClock(Math.max(0, Math.ceil(now.left)))
 }

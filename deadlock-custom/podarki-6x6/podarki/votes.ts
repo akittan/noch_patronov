@@ -35,8 +35,8 @@ export function checkVotes(open: boolean): void {
   writeFile('vote-done.txt', `${vote.id} ${problem ?? 'ok'}\n`)
 }
 
-/** beatSeconds is how often match.txt is written again. */
-const beatSeconds = 5
+/** beatSeconds is how often match.txt is written again; the bot allows 30. */
+const beatSeconds = 15
 
 let told = ''
 let sinceBeat = 0

@@ -9,8 +9,11 @@ import { log, readFile, writeFile } from 'modlock'
 /** freshSeconds is how old an order may be. The number is its time. */
 const freshSeconds = 10
 
-/** beatSeconds is how often the match is written. */
-const beatSeconds = 2
+/**
+ * beatSeconds is how often the match is written. The game waits for each
+ * write, which can take long on a rented server, so it is not often.
+ */
+const beatSeconds = 10
 
 let seen: string | undefined
 let sinceBeat = beatSeconds

@@ -90,6 +90,10 @@ const reviveSeconds = 5
 /** panelSize makes the score larger than the panel's plain text. */
 const panelSize = 1.4
 
+/** showSeconds is how often the panels are brought up to date. */
+const showSeconds = 0.25
+let sinceShown = 0
+
 /** roundSeconds is how long a round lasts once the Star is there. */
 let roundSeconds = 10 * 60
 
@@ -468,7 +472,7 @@ export function tickStar(dt: number): void {
 
   if (carrier === undefined) lie(dt)
   else follow(dt)
-  showScore()
+  showScore(dt)
 }
 
 function winsLine(who: Connection): string {
@@ -477,8 +481,10 @@ function winsLine(who: Connection): string {
 }
 
 /** showScore keeps the score and the clock beside every hero. */
-function showScore(): void {
-  if (left === undefined) return
+function showScore(dt: number): void {
+  sinceShown += dt
+  if (left === undefined || sinceShown < showSeconds) return
+  sinceShown = 0
   const final = left <= finalSeconds ? 'ФИНАЛ, ВРЕМЯ x2\n' : ''
   for (const who of players()) {
     if (who.bot) continue

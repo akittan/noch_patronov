@@ -13,7 +13,7 @@ const idFile = join(import.meta.dirname, 'pult-id.txt')
 const refreshSeconds = Number(process.env.PULT_REFRESH ?? 8)
 
 /** aliveSeconds is how old the mod's news may be before it counts as gone. */
-const aliveSeconds = 15
+const aliveSeconds = 30
 
 /** hidden is the flag of an answer that only the person who pressed sees. */
 const hidden = 64
