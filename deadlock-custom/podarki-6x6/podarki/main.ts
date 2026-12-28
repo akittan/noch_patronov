@@ -20,6 +20,12 @@
 //   /every MINUTES      change the time between two hand-outs
 //   /gift NAME [CARD]   give one player a random gift, or the card named
 //   /curse NAME [CARD]  give one player random coal, or the card named
+//   /streamer NAME      keep a place for a streamer, or take the mark back
+//   /kick NAME          show a player out for ten minutes
+//   /release            show every viewer out, for the next ones to come
+//   /door ON            ask new viewers for a code from the bot (on, off)
+//   /codes N N ...      the bot's new codes
+//   /seats N            change how many viewers may play at once
 //   /host NAME          let another player use these commands
 // Anyone may type /star to see who has the Star and the score.
 import {
@@ -71,6 +77,18 @@ import {
   pointsOf,
   setPoints,
 } from './points'
+import {
+  addCodes,
+  checkSeats,
+  isStreamer,
+  loadStreamers,
+  markStreamer,
+  releaseViewers,
+  seatState,
+  setDoor,
+  setSeats,
+  showOut,
+} from './seats'
 import {
   pauseStar,
   resetStar,
@@ -593,6 +611,35 @@ hostCommand('host', (host, args) => {
   host.chat(`${who.name} теперь тоже ведёт.`)
 })
 
+const isHost = (who: Connection) => hosts.has(keyOf(who))
+
+hostCommand('streamer', (host, args) => {
+  const who = find(host, args)
+  if (who !== undefined) host.chat(markStreamer(who))
+})
+
+hostCommand('kick', (host, args) => {
+  const who = find(host, args)
+  if (who === undefined) return
+  host.chat(isHost(who) ? 'Ведущую выгнать нельзя.' : showOut(who))
+})
+
+hostCommand('release', (host) => host.chat(releaseViewers(isHost)))
+
+hostCommand('door', (host, args) => host.chat(setDoor(args !== 'off')))
+
+hostCommand('codes', (host, args) => host.chat(addCodes(args.split(' '))))
+
+hostCommand('seats', (host, args) => {
+  const count = Number(args)
+  if (args === '' || !Number.isInteger(count) || count < 0 || count > 24) {
+    host.chat('Напиши число мест от 0 до 24, например: /seats 6')
+    return
+  }
+  setSeats(count)
+  host.chat(`Мест для зрителей: ${count}.`)
+})
+
 /** state is the match as the control page shows it. */
 function state(): object {
   return {
@@ -603,6 +650,7 @@ function state(): object {
     every: interval / 60,
     gift: nextRound === undefined ? undefined : Math.max(0, nextRound - now),
     hide: settings,
+    seats: seatState(),
     players: players().map((who) => ({
       slot: who.player.slot,
       name: who.name,
@@ -610,12 +658,15 @@ function state(): object {
       away: who.away,
       team: who.player.pawn()?.team ?? 0,
       points: pointsOf(who),
+      streamer: isStreamer(who),
+      host: isHost(who),
     })),
   }
 }
 
 onStart(() => {
   loadPoints()
+  loadStreamers()
   precache({ resources: beaconResources })
 })
 
@@ -666,6 +717,7 @@ function frame(timeSeconds: number): void {
   lastTick = now
   tick(now)
   survey()
+  checkSeats(isHost)
   // One file is read each time, as every read holds the game up a little.
   deskTurn = !deskTurn
   if (!deskTurn) checkDesk(order)

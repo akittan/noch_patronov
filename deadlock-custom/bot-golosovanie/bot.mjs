@@ -11,6 +11,7 @@ import { join } from 'node:path'
 
 import { modFile, readFresh } from './files.mjs'
 import { createPult } from './pult.mjs'
+import { createQueue } from './queue.mjs'
 
 const here = import.meta.dirname
 
@@ -41,13 +42,19 @@ function readSettings() {
     if (match) found[match[1]] = match[2]
   }
   if (!found.token) throw new Error('В settings.txt не вписан token.')
-  for (const name of ['channel', 'pult']) {
+  for (const name of ['channel', 'pult', 'queue']) {
     if (found[name] && !/^\d{15,25}$/.test(found[name])) {
       throw new Error(`В settings.txt в ${name} нужен ID канала, одни цифры.`)
     }
   }
   if (!found.channel && !found.pult) {
     throw new Error('В settings.txt не вписан ни channel, ни pult.')
+  }
+  if (found.queue && !/^(connect\s+)?[\w.-]+:\d+$/i.test(found.address ?? '')) {
+    throw new Error('Для очереди впиши в settings.txt address: адрес сервера вида 1.2.3.4:27067.')
+  }
+  if (found.queue && (!found.pult || found.queue === found.pult || found.queue === found.channel)) {
+    throw new Error('Для очереди нужен свой канал и заполненный pult.')
   }
   if (found.channel === found.pult) {
     throw new Error('В settings.txt channel и pult это разные каналы.')
@@ -60,6 +67,8 @@ function readSettings() {
     token: found.token,
     channel: found.channel,
     pult: found.pult,
+    queue: found.queue,
+    address: found.address?.replace(/^connect\s+/i, ''),
     minutes,
   }
 }
@@ -160,7 +169,18 @@ function message(of) {
 }
 
 const pult = settings.pult
-  ? createPult({ call, say, channel: settings.pult, troubles })
+  ? createPult({ call, say, channel: settings.pult, troubles, queue: () => queue })
+  : undefined
+
+/** queue is the viewers' waiting list, if settings.txt names its channel. */
+const queue = settings.queue
+  ? createQueue({
+      call,
+      say,
+      channel: settings.queue,
+      address: settings.address,
+      order: pult.order,
+    })
   : undefined
 
 /** pressed answers one button press within Discord's three seconds. */
@@ -168,6 +188,7 @@ async function pressed(event) {
   // 3 is a button or a menu, 5 is a filled in form.
   if (event.type !== 3 && event.type !== 5) return
   if (event.data?.custom_id?.startsWith('p:')) return pult?.pressed(event)
+  if (event.data?.custom_id?.startsWith('q:')) return queue?.pressed(event)
   const [id, name] = String(event.data?.custom_id ?? '').split(':')
   const user = event.member?.user?.id ?? event.user?.id
   let answer
@@ -352,3 +373,4 @@ async function runVotes() {
 stayConnected()
 if (settings.channel) runVotes()
 pult?.run()
+queue?.run()

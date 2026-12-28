@@ -50,6 +50,7 @@ const numbers = {
   hunters: ['прятки', 'ищут ', 'Прятки: сколько ищущих', 1, 6],
   hide: ['прятки', 'спрятаться ', 'Прятки: секунд, чтобы спрятаться', 10, 180],
   seek: ['прятки', 'поиск ', 'Прятки: длина раунда в минутах', 1, 15],
+  seats: ['seats', '', 'Сколько зрителей играет одновременно', 0, 24],
   noise: ['прятки', 'звук ', 'Прятки: звук раз в сколько секунд', 10, 600],
   cloak: ['прятки', 'инвиз ', 'Прятки: инвиз раз в сколько секунд', 1, 120],
   cloaked: ['прятки', 'невидимка ', 'Прятки: сколько секунд длится инвиз', 1, 20],
@@ -60,6 +61,7 @@ const numbers = {
 const risky = {
   stop: ['stop', '', 'Поставить на паузу? Беды и подарки остановятся, прятки закончатся без очков.'],
   new: ['new', '', 'Загрузить новый матч? Текущий сразу закончится. Игроков не выкинет.'],
+  release: ['release', '', 'Отпустить всех зрителей? Они выйдут с сервера, стримеры останутся.'],
   clear: ['points', 'сброс', 'Обнулить очки у всех игроков?'],
   go: ['go', '', 'Идёт обычный матч. Включить в нём охоту за Звездой?'],
   plain: ['go', 'без', 'Идёт охота за Звездой. Убрать Звезду и оставить обычный матч?'],
@@ -152,13 +154,16 @@ function describe(state, last) {
     }
     if (trouble) lines.push(`Беда «${trouble.name}», закончится ${moment(`trouble ${trouble.name}`, trouble.left)}.`)
     if (typeof state.gift === 'number') lines.push(`Подарки и уголь ${moment('gift', state.gift)}.`)
+    if (state.seats?.guarded) {
+      lines.push(`Зрителей ${state.seats.viewers} из ${state.seats.limit}. ${state.seats.closed ? 'Новых впускает только по коду.' : 'Коды выключены.'}`)
+    }
     for (const [team, title] of [
       [2, 'Команда 1'],
       [3, 'Команда 2'],
     ]) {
       const names = state.players
         .filter((who) => who.team === team)
-        .map((who) => `${clean(cut(who.name, 24))} (очков ${who.points}${who.away ? ', вышел' : ''})`)
+        .map((who) => `${clean(cut(who.name, 24))} (очков ${who.points}${who.away ? ', вышел' : ''})${who.streamer || who.host ? ' 🎥' : ''}`)
       if (names.length > 0) lines.push(`${title}: ${names.join(', ')}`)
     }
   }
@@ -176,7 +181,7 @@ const select = (id, placeholder, options) => ({
 })
 
 /** createPult makes the panel; call sends one request to Discord. */
-export function createPult({ call, say, channel, troubles }) {
+export function createPult({ call, say, channel, troubles, queue }) {
   /** turn goes into the menus' ids, so a menu forgets what was chosen. */
   let turn = 0
   let last
@@ -224,7 +229,15 @@ export function createPult({ call, say, channel, troubles }) {
           button('p:go', 'Охота за Звездой', 1),
           button('p:hide', 'Прятки', 1),
         ),
-        row(button('p:stop', 'Пауза', 4), button('p:new', 'Новый матч', 4)),
+        row(
+          button('p:stop', 'Пауза', 4),
+          button('p:new', 'Новый матч', 4),
+          ...(queue() ? [button('p:call', 'Позвать зрителей', 3)] : []),
+          button('p:release', 'Отпустить зрителей'),
+          state?.seats?.closed
+            ? button('p:open', 'Выключить коды')
+            : button('p:close', 'Впускать по кодам'),
+        ),
         ...menus.map((menu) => row(menu)),
       ],
     }
@@ -295,11 +308,11 @@ export function createPult({ call, say, channel, troubles }) {
       allowed_mentions: { parse: [] },
     })
 
-  /** act runs an order and tells the presser, and the panel, how it went. */
+  /** act runs an order, or a function in its place, and tells the presser, and the panel, how it went. */
   async function act(event, label, name, args, update = false) {
     // Discord wants an answer in three seconds, and the mod may need more.
     await reply(event, update ? 6 : 5, update ? undefined : { flags: hidden })
-    const answer = await order(name, args)
+    const answer = await (typeof args === 'function' ? args() : order(name, args))
     const who = event.member?.nick ?? event.member?.user?.global_name ?? event.member?.user?.username ?? 'Модер'
     say(`пульт: ${who}: ${label}: ${answer}`)
     last = `${clean(who)}: ${clean(label)}. ${clean(answer)}`
@@ -350,6 +363,14 @@ export function createPult({ call, say, channel, troubles }) {
         button(id('hide'), 'Прятки: он прячется'),
         button(id('center'), 'Звезда ждёт там, где он стоит'),
       ),
+      ...(who.host || who.bot
+        ? []
+        : [
+            row(
+              button(id('streamer'), who.streamer ? 'Убрать отметку «Стример»' : 'Стример: место всегда есть', 3),
+              button(id('kick'), 'Выгнать на 10 минут', 4),
+            ),
+          ]),
     ])
   }
 
@@ -377,6 +398,10 @@ export function createPult({ call, say, channel, troubles }) {
         return run('начать прятки, он ищет', 'прятки', `ищу #${slot}`)
       case 'hide':
         return run('начать прятки, он прячется', 'прятки', `прячусь #${slot}`)
+      case 'streamer':
+        return run('стример', 'streamer', `#${slot}`)
+      case 'kick':
+        return run('выгнать', 'kick', `#${slot}`)
       case 'center':
         return run('Звезда ждёт на его месте', 'center', `#${slot}`)
     }
@@ -426,13 +451,32 @@ export function createPult({ call, say, channel, troubles }) {
         return act(event, 'Охота за Звездой', 'go', '')
       case 'hide':
         return act(event, 'Прятки', 'прятки', '')
+      case 'open':
+        return act(event, 'Выключить коды', 'door', 'off')
+      case 'close':
+        return act(event, 'Впускать по кодам', 'door', 'on')
+      case 'call':
+        if (!queue()) return
+        return whisper(event, `В очереди: ${queue().size()}. Сколько позвать?`, [
+          row(
+            select(
+              'p:next',
+              'Сколько человек',
+              [1, 2, 3, 4, 5, 6].map((count) => ({ label: String(count), value: String(count) })),
+            ),
+          ),
+        ])
+      case 'next':
+        if (!queue()) return
+        return act(event, `Позвать зрителей: ${chosen}`, undefined, () => queue().next(Number(chosen)), true)
+      case 'release':
       case 'stop':
       case 'new':
         return ask(event, what)
       case 'yes': {
         const [name, args] = risky[rest[0]] ?? []
         if (name === undefined) return
-        const label = { stop: 'Пауза', new: 'Новый матч', clear: 'Обнулить очки', go: 'Охота за Звездой', plain: 'Обычный 6 на 6' }[rest[0]]
+        const label = { release: 'Отпустить зрителей', stop: 'Пауза', new: 'Новый матч', clear: 'Обнулить очки', go: 'Охота за Звездой', plain: 'Обычный 6 на 6' }[rest[0]]
         return act(event, label, name, args, true)
       }
       case 'no':
@@ -453,5 +497,5 @@ export function createPult({ call, say, channel, troubles }) {
     }
   }
 
-  return { run, pressed }
+  return { run, pressed, order }
 }
