@@ -63,6 +63,11 @@ export function loadStreamers(): void {
   closed = readFile(doorFile)?.trim() === '1'
 }
 
+/** guarded reports whether any streamer is marked. */
+export function guarded(): boolean {
+  return streamers.size > 0
+}
+
 export function isStreamer(who: Connection): boolean {
   return streamers.has(keyOf(who))
 }

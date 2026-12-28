@@ -229,6 +229,9 @@ export function createPult({ call, say, channel, troubles, queue }) {
           button('p:plain', 'Обычный 6 на 6', 1),
           button('p:go', 'Охота за Звездой', 1),
           button('p:hide', 'Прятки', 1),
+          state?.sides === false
+            ? button('p:apart', 'Стримеры против зрителей')
+            : button('p:mixed', 'Не разводить по командам'),
         ),
         row(
           button('p:stop', 'Пауза', 4),
@@ -452,6 +455,10 @@ export function createPult({ call, say, channel, troubles, queue }) {
         return act(event, 'Охота за Звездой', 'go', '')
       case 'hide':
         return act(event, 'Прятки', 'прятки', '')
+      case 'apart':
+        return act(event, 'Стримеры против зрителей', 'sides', 'on')
+      case 'mixed':
+        return act(event, 'Не разводить по командам', 'sides', 'off')
       case 'open':
         return act(event, 'Выключить коды', 'door', 'off')
       case 'close':

@@ -25,6 +25,7 @@
 //   /release            show every viewer out, for the next ones to come
 //   /door ON            ask new viewers for a code from the bot (on, off)
 //   /codes N N ...      the bot's new codes
+//   /sides ON           streamers on one team, viewers on the other (on, off)
 //   /seats N            change how many viewers may play at once
 //   /host NAME          let another player use these commands
 // Anyone may type /star to see who has the Star and the score.
@@ -90,6 +91,14 @@ import {
   setSeats,
   showOut,
 } from './seats'
+import {
+  loadSides,
+  resetSides,
+  setSides,
+  sidesOn,
+  sortSides,
+  tickSides,
+} from './sides'
 import {
   pauseStar,
   resetStar,
@@ -313,6 +322,8 @@ hostCommand('go', (host, args) => {
     host.chat('После пряток сначала загрузи новый матч (/new): карта вернёт башни и стражей.')
     return
   }
+  // The last moment for anyone to change team.
+  if (gateClosed()) sortSides(isHost, true)
   if (word !== '') {
     halt()
     openGate()
@@ -641,6 +652,8 @@ hostCommand('door', (host, args) => host.chat(setDoor(args !== 'off')))
 
 hostCommand('codes', (host, args) => host.chat(addCodes(args.split(' '))))
 
+hostCommand('sides', (host, args) => host.chat(setSides(args !== 'off')))
+
 hostCommand('seats', (host, args) => {
   const count = Number(args)
   if (args === '' || !Number.isInteger(count) || count < 0 || count > 24) {
@@ -662,6 +675,7 @@ function state(): object {
     gift: nextRound === undefined ? undefined : Math.max(0, nextRound - now),
     hide: settings,
     seats: seatState(),
+    sides: sidesOn(),
     players: players().map((who) => ({
       slot: who.player.slot,
       name: who.name,
@@ -678,6 +692,7 @@ function state(): object {
 onStart(() => {
   loadPoints()
   loadStreamers()
+  loadSides()
   precache({ resources: beaconResources })
 })
 
@@ -704,6 +719,7 @@ onWorld((map) => {
   resetStar()
   resetTroubles()
   resetHide()
+  resetSides()
   skipOldVote()
   forget()
   applyStats()
@@ -723,6 +739,7 @@ function frame(timeSeconds: number): void {
   tickStar(dt)
   tickTrouble(dt)
   tickHide(dt)
+  if (!hiding() && !mapUsed()) tickSides(dt, isHost, gateClosed())
   tickMatches(dt)
   if (now - lastTick < 0.5 && now >= lastTick) return
   lastTick = now
