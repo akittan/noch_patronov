@@ -8,7 +8,7 @@
 // hosts alone:
 //   /points NAME N      set a player's points; without words, list everyone's
 //   /go                 let the match begin, give the starting bonuses, start the gifts and the hunt
-//   /go без             the same without the Star, gifts and bonuses: only troubles
+//   /go без             the same without the Star and the starting bonuses
 //   /hide               start a round of hide and seek; see hideCommand
 //   /new                load the map again for the next match
 //   /stop               stop the gifts, the hunt and a running trouble
@@ -99,7 +99,7 @@ const goodShare = 0.65
 
 /**
  * playing is the kind of match that runs: the hunt for the Star, or a plain
- * one with nothing but the viewers' troubles. It is undefined while stopped.
+ * one with only the gifts and the viewers' troubles. It is undefined while stopped.
  */
 let playing: 'hunt' | 'plain' | undefined
 
@@ -281,7 +281,7 @@ const plainWords = ['без', 'обычный', 'plain']
 hostCommand('go', (host, args) => {
   const word = args.trim().toLowerCase()
   if (word !== '' && !plainWords.includes(word)) {
-    host.chat('Есть /go со Звездой и подарками и /go без, там только беды.')
+    host.chat('Есть /go со Звездой и /go без Звезды.')
     return
   }
   if (hiding()) {
@@ -296,7 +296,9 @@ hostCommand('go', (host, args) => {
     halt()
     openGate()
     playing = 'plain'
+    openSack()
     everyone('Матч начался! Беды выбирают зрители в Discord.')
+    tellSack()
     return
   }
   if (host.player !== undefined) {
@@ -305,16 +307,25 @@ hostCommand('go', (host, args) => {
   openGate()
   playing = 'hunt'
   started = true
-  nextRound = now + interval
-  warned = false
+  openSack()
   for (const who of players()) payOut(who)
-  everyone(
-    `Мешок открыт! Каждые ${interval / 60} мин каждому подарок или уголь.`,
-  )
+  tellSack()
   if (!startStar()) {
     host.chat('Не нашла центр карты. Встань в центре, напиши /center и снова /go.')
   }
 })
+
+/** openSack starts the wait for the first hand-out. */
+function openSack(): void {
+  nextRound = now + interval
+  warned = false
+}
+
+function tellSack(): void {
+  everyone(
+    `Мешок открыт! Каждые ${interval / 60} мин каждому подарок или уголь.`,
+  )
+}
 
 /** halt stops the gifts, the hunt and a running trouble. */
 function halt(): void {
@@ -334,7 +345,7 @@ hostCommand('stop', () => {
   halt()
   everyone(
     plain
-      ? 'Пауза: бед пока не будет.'
+      ? 'Пауза: бед и подарков пока не будет.'
       : 'Пауза: мешок закрыт, Звезда спрятана. Счёт сохранён.',
   )
 })
@@ -653,11 +664,12 @@ onFrame(({ timeSeconds }) => {
   // Until the Star is there, the viewers cannot vote for it to run away.
   tellMatch(playing === 'hunt' && !starHere() ? 'plain' : playing, 0.5)
   checkVotes(playing !== undefined)
-  if (!started || playing === 'plain') return
 
   // Pay anyone who was dead or still choosing a hero at /go.
-  for (const who of players()) payOut(who)
-  applyStats()
+  if (started && playing !== 'plain') {
+    for (const who of players()) payOut(who)
+    applyStats()
+  }
 
   if (nextRound === undefined) return
 
