@@ -10,11 +10,12 @@ import {
   Buttons,
   clearMap,
   entityClass,
+  emitSound,
   entityPosition,
   findEntities,
   heroes,
+  holdMatchClock,
   log,
-  modifierState,
   onInput,
   onMelee,
   players,
@@ -29,7 +30,6 @@ import {
 } from 'modlock'
 import { run as runCommand, set } from 'modlock/console'
 
-import { dropBorder, raiseBorder, tickBorder } from './border'
 import { clearDoomed, doom, watchHits } from './effects'
 import { nearStar, starSpot, survey } from './field'
 import { gateClosed, setGateNews } from './gate'
@@ -38,15 +38,20 @@ import { hidePanel, showPanel } from './panel'
 import { addPoint, keyOf } from './points'
 import { resize, restoreSizes } from './size'
 
-/** ice is the color of the circle, so that nobody takes it for the Star's. */
-const ice = 0x6fd3ffff
+/** noises are the game's sounds that a hider makes. */
+const noises = ['Damage.Send.Crit']
+const noiseVolume = 2
+
+/** panelSize makes the timers larger than the score of the hunt. */
+const panelSize = 1.4
 
 /** settings are the numbers the host may change between rounds. */
 export const settings = {
   hunters: 3,
   hideSeconds: 60,
   seekSeconds: 4 * 60,
-  radius: 3500,
+  /** noise is the seconds between two sounds that give the hiders away. */
+  noise: 120,
   /** cloakSeconds is how long the mod's own invisibility lasts. */
   cloakSeconds: 5,
   /** size is how big a hiding Haze is, in percent of her own size. */
@@ -60,35 +65,10 @@ export const settings = {
   grenade: 20,
 }
 
-/** outsideSeconds is how long a hider may stay out of the circle. */
-const outsideSeconds = 10
-
 /** The curse stops the nearest hunter in reach, who is safe for a while after. */
 const curseReach = 1500
 const curseSeconds = 4
 const safeSeconds = 5
-
-/** Every hider shows through walls this long, and more often at the end. */
-const revealSeconds = 3
-const lastMinute = 60
-
-/** shownAt tells whether they show with so many seconds left. */
-function shownAt(left: number): boolean {
-  const every = left > lastMinute ? 60 : 20
-  const sinceMark = every - (left % every)
-  const started = settings.seekSeconds - left >= every
-  return started && left > 0 && sinceMark % every < revealSeconds
-}
-
-/** smokeRest closes the smoke for so long before a reveal, or it would hide. */
-const smokeRest = 7
-
-function smokeClosed(left: number): boolean {
-  for (let ahead = 0; ahead <= smokeRest; ahead++) {
-    if (shownAt(left - ahead)) return true
-  }
-  return false
-}
 
 type Cooldown = 'smoke' | 'bomb' | 'hook' | 'pillow' | 'grenade'
 
@@ -111,8 +91,6 @@ interface Pair {
   readonly hunter: Side
   /** pulls is the hunter's slot that catches nobody. */
   readonly pulls?: number
-  /** hides is the hider's slot that a reveal closes. */
-  readonly hides?: number
   /**
    * cloak is the hider's slot whose key makes them invisible. The ability in
    * it stays locked, so the key does nothing else.
@@ -157,7 +135,6 @@ const pairs: readonly [Pair, Pair] = [
       text: 'Кулак, апперкот и бомба ловят сразу, крюк только тянет',
     },
     pulls: 2,
-    hides: 1,
     small: true,
   },
 ]
@@ -222,11 +199,6 @@ const cloakedStates = [
   'MODIFIER_STATE_UNIT_STATUS_HIDDEN',
   'MODIFIER_STATE_INVISIBLE_ON_MINIMAP',
 ]
-const seenStates = [
-  'MODIFIER_STATE_GLOW_THROUGH_WALLS_TO_ENEMY',
-  'MODIFIER_STATE_VISIBLE_TO_ENEMY',
-]
-
 /** watcherButtons would switch a caught player's view to someone hiding. */
 const watcherButtons =
   Buttons.specNext |
@@ -255,7 +227,6 @@ interface Hider {
   /** cloaked is the seconds of invisibility left, and rest the cooldown. */
   cloaked: number
   rest: number
-  outside: number
   /** out is the seconds since the hider was caught, or undefined before. */
   out: number | undefined
   /** watching is the hunter's entity the caught hider's camera is on. */
@@ -275,6 +246,8 @@ interface Round {
   readonly pair: Pair
   phase: 'move' | 'hide' | 'seek'
   left: number
+  /** noise is the seconds until the hiders make a sound. */
+  noise: number
   hunters: Hunter[]
   hiders: Hider[]
   /** hits are the hiders struck since the last frame, with the hunter. */
@@ -383,6 +356,7 @@ export function startHide(
     pair: nextPair,
     phase: 'move',
     left: heroSeconds,
+    noise: settings.noise,
     hunters: chosen.map((who) => ({
       key: keyOf(who),
       player: who.player,
@@ -402,8 +376,7 @@ export function startHide(
         cursed: false,
         cloaked: 0,
         rest: 0,
-        outside: 0,
-        out: undefined,
+              out: undefined,
         watching: undefined,
         tries: 0,
         blocked: 0n,
@@ -550,6 +523,7 @@ function beginHiding(now: Round, spot: Vector): void {
 function beginSeeking(now: Round): void {
   now.phase = 'seek'
   now.left = settings.seekSeconds
+  now.noise = settings.noise
   for (const { player } of now.hunters) player.freeze(false)
   log('hide and seek: the hunters are out')
   everyone('Ищущие выехали с базы!')
@@ -560,7 +534,7 @@ function alive(now: Round): Hider[] {
   return now.hiders.filter(({ out }) => out === undefined)
 }
 
-/** catchHider puts one hider out, by a hunter's punch or by the circle. */
+/** catchHider puts one hider out, by a hunter or by their own death. */
 function catchHider(now: Round, hider: Hider, by: Hunter | undefined): void {
   if (hider.out !== undefined) return
   hider.out = 0
@@ -572,8 +546,8 @@ function catchHider(now: Round, hider: Hider, by: Hunter | undefined): void {
     hider.player.kill()
   }
   const hunter = players().find((who) => who.player.slot === by?.player.slot)
-  const how = hunter === undefined ? 'вне круга' : `ищет ${hunter.name}`
-  log(`caught: ${hider.name}, ${hunter?.name ?? 'left the circle or died'}`)
+  const how = hunter === undefined ? 'погибает сам' : `ищет ${hunter.name}`
+  log(`caught: ${hider.name}, ${hunter?.name ?? 'died'}`)
   everyone(`Попался: ${hider.name} (${how}). Прячутся ещё: ${alive(now).length}.`)
   announce(hider.player, 'Тебя поймали', 'До конца раунда ты смотришь')
 }
@@ -620,7 +594,7 @@ onInput((player, pressed) => {
   }
 })
 
-/** cloak makes a hider invisible, unless a reveal is near. */
+/** cloak makes a hider invisible for a while. */
 export function cloak(player: Player): void {
   const now = round
   if (now === undefined || now.pair.cloak === undefined) return
@@ -634,10 +608,6 @@ export function cloak(player: Player): void {
   // Lock the ability on this key again, should the player have learned it.
   prepare(player, now.pair.hider)
   if (hider.rest > 0) return
-  if (smokeClosed(now.left)) {
-    player.chat('Инвиз сейчас закрыт: всех подсвечивает.')
-    return
-  }
   hider.cloaked = settings.cloakSeconds
   hider.rest = settings.cloak
 }
@@ -686,8 +656,6 @@ export function tickHide(dt: number): void {
   const now = round
   const spot = starSpot()
   if (spot === undefined) return
-  raiseBorder(spot, settings.radius, ice)
-  tickBorder()
 
   // Whoever left the server is out of the round, and so is a lost hero.
   const here = new Set(
@@ -720,13 +688,33 @@ export function tickHide(dt: number): void {
   }
 
   for (const hunter of now.hunters) tickHunter(now, hunter, dt)
-  for (const hider of now.hiders) tickHider(now, hider, spot, dt)
+  for (const hider of now.hiders) tickHider(now, hider, dt)
   if (alive(now).length === 0) {
     finish(now)
     return
   }
+  makeNoise(now, dt)
   holdStates(now)
   showPanels(now)
+  // The game's own clock over everyone's screen counts the phase down.
+  holdMatchClock(Math.max(0, Math.ceil(now.left)))
+}
+
+/** makeNoise lets every hider's hero make a sound that the hunters can hear. */
+function makeNoise(now: Round, dt: number): void {
+  if (now.phase !== 'seek') return
+  now.noise -= dt
+  if (now.noise > 0) return
+  now.noise += settings.noise
+  let heard = 0
+  for (const { player } of alive(now)) {
+    const pawn = player.pawn()
+    const sound = noises[Math.floor(Math.random() * noises.length)]
+    if (pawn === undefined || sound === undefined) continue
+    if (emitSound(pawn.entity, sound, { volume: noiseVolume }) !== undefined) heard++
+  }
+  log(`the hiders make a noise: ${heard} of ${alive(now).length}`)
+  everyone('Прячущиеся подали голос! Слушайте.')
 }
 
 function tickHunter(now: Round, hunter: Hunter, dt: number): void {
@@ -739,7 +727,7 @@ function tickHunter(now: Round, hunter: Hunter, dt: number): void {
   hunter.safe = safeSeconds
 }
 
-function tickHider(now: Round, hider: Hider, spot: Vector, dt: number): void {
+function tickHider(now: Round, hider: Hider, dt: number): void {
   if (hider.out !== undefined) {
     hider.out += dt
     tickCaught(now, hider)
@@ -754,25 +742,12 @@ function tickHider(now: Round, hider: Hider, spot: Vector, dt: number): void {
   }
   // A hero who appears anew comes back at full size.
   if (now.pair.small && settings.size !== 100) resize(pawn.entity, settings.size / 100)
-  const { x, y } = pawn.position
-  // Riding a zipline counts as leaving the circle.
-  const riding = modifierState(pawn.entity, 'MODIFIER_STATE_USING_ZIPLINE')
-  if (!riding && Math.hypot(x - spot.x, y - spot.y) <= settings.radius) {
-    hider.outside = 0
-    blockHider(now, hider)
-    return
-  }
-  hider.outside += dt
-  if (hider.outside >= outsideSeconds) catchHider(now, hider, undefined)
+  blockHider(now, hider)
 }
 
-/** blockHider keeps the smoke closed shortly before and during a reveal. */
+/** blockHider keeps the keys closed that the round gives no use. */
 function blockHider(now: Round, hider: Hider): void {
-  const { hider: side, hides } = now.pair
-  const closed = now.phase === 'seek' && smokeClosed(now.left)
-  const buttons =
-    (blockedFor(side) & ~keyOfSlot(now.pair.cloak)) |
-    (closed ? keyOfSlot(hides) : 0n)
+  const buttons = blockedFor(now.pair.hider) & ~keyOfSlot(now.pair.cloak)
   if (hider.blocked === buttons) return
   if (hider.player.blockInput(buttons)) hider.blocked = buttons
 }
@@ -817,11 +792,10 @@ function holdStates(now: Round): void {
     const pawn = player.pawn()
     if (pawn !== undefined) states.set(pawn.entity, hunterStates)
   }
-  const seen = now.phase === 'seek' && shownAt(now.left)
   for (const { player, cloaked } of alive(now)) {
     const pawn = player.pawn()
     if (pawn === undefined) continue
-    const extra = seen ? seenStates : cloaked > 0 ? cloakedStates : []
+    const extra = cloaked > 0 ? cloakedStates : []
     states.set(pawn.entity, [...hiderStates, ...extra])
   }
   want('hide', states)
@@ -831,28 +805,29 @@ function showPanels(now: Round): void {
   const seeking = now.phase === 'seek'
   const time = clock(now.left)
   const hidden = alive(now).length
+  const noise = now.noise + 1 < now.left ? `Звук через ${clock(now.noise)}\n` : ''
   for (const who of players()) {
     if (who.bot) continue
     const { slot } = who.player
     const hunter = now.hunters.find(({ player }) => player.slot === slot)
     const hider = alive(now).find(({ player }) => player.slot === slot)
     if (hunter !== undefined) {
+      const cursed =
+        hunter.frozen > 0 ? `КУРСА: ${Math.ceil(hunter.frozen)}\n` : ''
       showPanel(
         who,
         !seeking
-          ? `Ты ищешь\nСтарт через ${time}`
-          : `${hunter.frozen > 0 ? `КУРСА: ${Math.ceil(hunter.frozen)}\n` : ''}Осталось ${time}\nПрячутся ${hidden}\nПоймано тобой ${hunter.caught}`,
+          ? `ТЫ ИЩЕШЬ\nСтарт через ${time}`
+          : `${cursed}ИЩИ: ${time}\n${noise}Прячутся: ${hidden}\nПоймано тобой: ${hunter.caught}`,
+        panelSize,
       )
     } else if (hider !== undefined) {
-      const back =
-        hider.outside > 0
-          ? `ВЕРНИСЬ В КРУГ: ${Math.ceil(outsideSeconds - hider.outside)}\n`
-          : ''
       showPanel(
         who,
         !seeking
-          ? `${back}Прячься: ${time}\nПотом 2: инвиз, R: курса`
-          : `${back}${shownAt(now.left) ? 'ТЕБЯ ВИДНО!\n' : ''}Осталось ${time}\n${smokeClosed(now.left) && !shownAt(now.left) ? 'Сейчас всех подсветит\n' : ''}${cloakLine(now, hider)}${hider.cursed ? 'Курса потрачена' : 'R: курса готова'}`,
+          ? `ПРЯЧЬСЯ: ${time}\nПотом 2: инвиз, R: курса`
+          : `ПРОДЕРЖИСЬ: ${time}\n${noise}${cloakLine(now, hider)}${hider.cursed ? 'R: курса потрачена' : 'R: курса готова'}`,
+        panelSize,
       )
     }
   }
@@ -897,8 +872,8 @@ export function endHide(): void {
   const { hunters, hiders } = round
   round = undefined
   want('hide', new Map())
-  dropBorder()
   hidePanel()
+  holdMatchClock(0)
   watchInput(0n)
   clearDoomed()
   restoreSizes()

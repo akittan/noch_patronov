@@ -29,8 +29,11 @@ interface Panel {
 
 const panels = new Map<number, Panel>()
 
-/** showPanel puts text beside a player's hero, or changes what stands there. */
-export function showPanel(who: Connection, text: string): void {
+/**
+ * showPanel puts text beside a player's hero, or changes what stands there.
+ * A panel keeps the size it was made with.
+ */
+export function showPanel(who: Connection, text: string, size = 1): void {
   const { slot } = who.player
   const pawn = who.player.pawn()
   const panel = panels.get(slot)
@@ -56,7 +59,7 @@ export function showPanel(who: Connection, text: string): void {
       { key: 'enabled', value: { boolean: true } },
       { key: 'fullbright', value: { integer: 1 } },
       { key: 'font_size', value: { number: fontSize } },
-      { key: 'world_units_per_pixel', value: { number: unitsPerPixel } },
+      { key: 'world_units_per_pixel', value: { number: unitsPerPixel * size } },
       { key: 'justify_horizontal', value: { integer: 1 } },
       { key: 'justify_vertical', value: { integer: 0 } },
       { key: 'reorient_mode', value: { integer: 1 } },
