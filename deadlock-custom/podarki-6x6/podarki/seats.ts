@@ -136,13 +136,28 @@ onChat(({ player, text }) => {
   player.chat('Код принят, приятной игры!')
 })
 
-/** kick takes one person off the server. */
+/** tries counts how often each person was told to go. */
+const tries = new Map<string, number>()
+
+/**
+ * kick takes one person off the server. A name that another player shares, or
+ * that cannot stand in a command, would hit the wrong one, so the slot is used
+ * for it, as it is when the name did not work the last time.
+ */
 function kick(who: Connection): void {
-  // A name with a quotation mark cannot stand in a command.
-  const taken = /["\\;\n\r]/.test(who.name)
-    ? run('kickid', `[U:1:${who.steamId & 0xffffffffn}]`)
-    : run('kick', `"${who.name}"`)
-  log(`shown out: ${who.name}:`, taken ? 'ok' : 'refused')
+  const key = keyOf(who)
+  const turn = tries.get(key) ?? 0
+  tries.set(key, turn + 1)
+  const name = who.name.trim().toLowerCase()
+  const shared = players().some(
+    (other) =>
+      other.player.slot !== who.player.slot &&
+      other.name.trim().toLowerCase() === name,
+  )
+  const plain = name !== '' && !shared && !/["\\;\p{Cc}]/u.test(who.name)
+  if (plain && turn % 2 === 0) run('kick', `"${who.name}"`)
+  else run('kickid', String(who.player.slot))
+  log(`asked the server to disconnect ${who.name}, slot ${who.player.slot}`)
 }
 
 /** showOut removes a person at once, who may not come back for a while. */
@@ -197,6 +212,9 @@ export function checkSeats(isHost: (who: Connection) => boolean): void {
   for (const [key, until] of barred) if (now > until) barred.delete(key)
 
   const here = players().filter((who) => !who.bot && !who.away)
+  for (const key of tries.keys()) {
+    if (!here.some((who) => keyOf(who) === key)) tries.delete(key)
+  }
   for (const key of leaving.keys()) {
     if (!here.some((who) => keyOf(who) === key)) leaving.delete(key)
   }
