@@ -55,12 +55,25 @@ const toys = [
 ]
 const noiseVolume = 2
 
-/**
- * fast is the game's own modifier that doubles Rat King's speed. It lasts
- * fastSeconds and is given again each second, so it ends with the round: a
- * modifier held for good would stay on the hero after its release.
- */
+/** fast, eggnog and slow are the game's own modifiers of a hero's speed. */
 const fast = 'modifier_hero_testing_fast_movespeed'
+const eggnog =
+  'modifier_hideout_spiked_eggnog_interact/modifier_hideout_spiked_eggnog_buff'
+const slow = 'modifier_debug_slow'
+
+/**
+ * speeds maps the hunters' speed, in percent of the usual, to the modifiers
+ * that come nearest to it: measured in the game, 207, 262 and 304. They last
+ * fastSeconds and are given again each second, so they end with the round: a
+ * modifier held for good would stay on the hero after its release. The slow
+ * one comes first, as the other two alone are far too fast together.
+ */
+export const speeds: Record<number, readonly string[]> = {
+  100: [],
+  200: [fast],
+  250: [eggnog],
+  300: [slow, fast, eggnog],
+}
 const fastSeconds = 2.5
 
 /** panelSize makes the timers larger than the score of the hunt. */
@@ -68,6 +81,8 @@ const panelSize = 1.4
 
 /** settings are the numbers the host may change between rounds. */
 export const settings = {
+  /** speed is the hunters' speed in percent, one of the speeds. */
+  speed: 250,
   hunters: 3,
   hideSeconds: 60,
   seekSeconds: 7 * 60,
@@ -904,7 +919,9 @@ function tickHunter(now: Round, hunter: Hunter, dt: number): void {
   hunter.hurry -= dt
   if (hunter.hurry <= 0) {
     hunter.hurry = 1
-    hunter.player.giveModifier(fast, fastSeconds)
+    for (const each of speeds[settings.speed] ?? []) {
+      hunter.player.giveModifier(each, fastSeconds)
+    }
   }
   hunter.safe = Math.max(0, hunter.safe - dt)
   if (hunter.frozen <= 0) return

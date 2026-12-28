@@ -58,6 +58,7 @@ import {
   mapUsed,
   resetHide,
   settings,
+  speeds,
   startHide,
   tickHide,
 } from './hide'
@@ -388,6 +389,16 @@ const hideNumbers: Record<
       return `Ищущих: ${value}.`
     },
   },
+  скорость: {
+    least: 100,
+    most: 300,
+    set: (value) => {
+      const near = Object.keys(speeds).map(Number)
+        .sort((a, b) => Math.abs(a - value) - Math.abs(b - value))[0]
+      settings.speed = near ?? settings.speed
+      return `Скорость ищущих: ${settings.speed}% от обычной.`
+    },
+  },
   звук: {
     least: 10,
     most: 600,
@@ -516,7 +527,7 @@ function hideCommand(host: Host, args: string): void {
   ) {
     host.chat(
       setting === undefined
-        ? 'Есть /прятки, /прятки ищу, прячусь, стоп, ищут 3, звук 120, спрятаться 60, поиск 7, размер 50, инвиз 45, невидимка 5, бомба 20, крюк 11, подушка 25, граната 20, боты 3.'
+        ? 'Есть /прятки, /прятки ищу, прячусь, стоп, ищут 3, скорость 250, звук 120, спрятаться 60, поиск 7, размер 50, инвиз 45, невидимка 5, бомба 20, крюк 11, подушка 25, граната 20, боты 3.'
         : `Напиши число от ${setting.least} до ${setting.most}, например: /прятки ${word} ${setting.least}`,
     )
     return
