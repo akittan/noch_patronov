@@ -246,6 +246,9 @@ interface Hunter {
   safe: number
   /** hurry is the seconds until the speed is given again. */
   hurry: number
+  /** placed and lost are as for a hider. */
+  placed: boolean
+  lost: number
 }
 
 interface Hider {
@@ -254,6 +257,10 @@ interface Hider {
   readonly player: Player
   readonly home: Home
   cursed: boolean
+  /** placed is true once the hero stood at the round's start. */
+  placed: boolean
+  /** lost is the seconds the player has been without a living hero. */
+  lost: number
   /** armed is true for a hider who holds the Curse item. */
   armed: boolean
   /** cloaked is the seconds of invisibility left, and rest the cooldown. */
@@ -407,6 +414,8 @@ export function startHide(
       frozen: 0,
       safe: 0,
       hurry: 0,
+      placed: false,
+      lost: 0,
     })),
     hiders: list
       .filter((who) => !chosen.includes(who))
@@ -417,6 +426,8 @@ export function startHide(
         home: homeOf(who.player),
         cursed: false,
         armed: false,
+        placed: false,
+        lost: 0,
         cloaked: 0,
         rest: 0,
         out: undefined,
@@ -552,9 +563,58 @@ function bringHome(player: Player, turn: number): void {
   player.teleport({ ...base, z: base.z + 10 }, facing(player))
 }
 
+/** standing tells whether a player has a living hero now. */
+function standing(player: Player): boolean {
+  return (player.pawn()?.health ?? 0) > 0
+}
+
+/** placeHunter readies a hunter at the base, who waits there. */
+function placeHunter(now: Round, hunter: Hunter, turn: number): void {
+  const { player } = hunter
+  const { hunter: side, pulls } = now.pair
+  if (!standing(player)) return
+  hunter.placed = true
+  prepare(player, side)
+  bringHome(player, turn)
+  hunter.hook = player.abilities().find(({ slot }) => slot === pulls)?.entity
+  player.blockInput(blockedFor(side))
+  player.freeze(now.phase === 'hide')
+  announce(player, 'Ты ищешь', side.text)
+}
+
+/** placeHider readies a hider in the middle. */
+function placeHider(now: Round, hider: Hider, turn: number): void {
+  const { player } = hider
+  const spot = nearStar(turn) ?? starSpot()
+  if (!standing(player) || spot === undefined) return
+  hider.placed = true
+  hider.blocked = 0n
+  prepare(player, now.pair.hider)
+  hider.armed = player.giveItem(curseItem)
+  player.teleport(spot, facing(player))
+  announce(player, 'Прячься!', now.pair.hider.text)
+}
+
+/** lateSeconds is how long into the search a missing hero may still come. */
+const lateSeconds = 20
+
+/**
+ * awaitHero asks for the hero of a player who has none yet, every second and
+ * a half. A hero can load slowly, and that must not put anyone out.
+ */
+function awaitHero(
+  { player, lost }: Hunter | Hider,
+  hero: string,
+  team: number,
+  dt: number,
+): void {
+  if (Math.floor(lost / 1.5) === Math.floor((lost - dt) / 1.5)) return
+  if (player.pawn()?.hero === heroId(hero)) player.respawn()
+  else player.selectHero(hero, team)
+}
+
 /** beginHiding puts everyone in place once the heroes are there. */
-function beginHiding(now: Round, spot: Vector): void {
-  const { pair } = now
+function beginHiding(now: Round): void {
   now.phase = 'hide'
   now.left = settings.hideSeconds
   setRespawnDelay(3600)
@@ -564,22 +624,9 @@ function beginHiding(now: Round, spot: Vector): void {
   // Should the game refuse a side of more than six, everyone is an enemy.
   if (off.length > 0) setFreeForAll(true)
   log(`hide and seek begins: ${off.length} on the wrong team, ${strange.length} without the hero`)
-  now.hunters.forEach((hunter, turn) => {
-    const { player } = hunter
-    prepare(player, pair.hunter)
-    bringHome(player, turn)
-    hunter.hook = player.abilities().find(({ slot }) => slot === pair.pulls)?.entity
-    player.blockInput(blockedFor(pair.hunter))
-    player.freeze(true)
-    announce(player, 'Ты ищешь', pair.hunter.text)
-  })
-  now.hiders.forEach((hider, at) => {
-    const { player } = hider
-    prepare(player, pair.hider)
-    hider.armed = player.giveItem(curseItem)
-    player.teleport(nearStar(at) ?? spot, facing(player))
-    announce(player, 'Прячься!', pair.hider.text)
-  })
+  now.hunters.forEach((hunter, turn) => placeHunter(now, hunter, turn))
+  now.hiders.forEach((hider, turn) => placeHider(now, hider, turn))
+  log(`hide and seek, hiding: ${now.hiders.map(({ name }) => name).join(', ')}`)
   const names = (player: Player | undefined) =>
     player?.abilities().filter(({ slot }) => slot >= 0 && slot < 4).map(({ name }) => name).join(' ')
   log(`${now.hiders.filter(({ armed }) => armed).length} hiders hold the Curse`)
@@ -765,7 +812,7 @@ export function tickHide(dt: number): void {
 
   now.left -= dt
   if (now.left <= 0) {
-    if (now.phase === 'move') beginHiding(now, spot)
+    if (now.phase === 'move') beginHiding(now)
     else if (now.phase === 'hide') beginSeeking(now)
     else {
       finish(now)
@@ -773,7 +820,7 @@ export function tickHide(dt: number): void {
     }
   }
   if (now.phase === 'move') {
-    if (tickHeroes(now, dt)) beginHiding(now, spot)
+    if (tickHeroes(now, dt)) beginHiding(now)
     return
   }
   for (const { hider, hunter } of now.hits.splice(0)) {
@@ -823,6 +870,16 @@ function makeNoise(now: Round, dt: number): void {
 }
 
 function tickHunter(now: Round, hunter: Hunter, dt: number): void {
+  if (!standing(hunter.player)) {
+    hunter.placed = false
+    hunter.lost += dt
+    awaitHero(hunter, now.pair.hunter.hero, hunterTeam, dt)
+    return
+  }
+  if (!hunter.placed) {
+    hunter.lost = 0
+    placeHunter(now, hunter, now.hunters.indexOf(hunter))
+  }
   if (now.phase !== 'seek') return
   hunter.hurry -= dt
   if (hunter.hurry <= 0) {
@@ -843,13 +900,28 @@ function tickHider(now: Round, hider: Hider, dt: number): void {
     tickCaught(now, hider)
     return
   }
+  if (!hider.placed) {
+    hider.lost += dt
+    placeHider(now, hider, now.hiders.indexOf(hider))
+    if (hider.placed) hider.lost = 0
+    else if (now.phase === 'seek' && now.left < settings.seekSeconds - lateSeconds) {
+      catchHider(now, hider, undefined)
+    } else awaitHero(hider, now.pair.hider.hero, hiderTeam, dt)
+    return
+  }
   hider.cloaked = Math.max(0, hider.cloaked - dt)
   hider.rest = Math.max(0, hider.rest - dt)
   const pawn = hider.player.pawn()
   if (pawn === undefined || pawn.health <= 0) {
-    catchHider(now, hider, undefined)
+    // While everyone hides nobody can lose, and a hero may blink for a moment.
+    hider.lost += dt
+    if (now.phase === 'hide') hider.placed = false
+    else if (pawn !== undefined || hider.lost > 2) {
+      catchHider(now, hider, undefined)
+    }
     return
   }
+  hider.lost = 0
   // A hero who appears anew comes back at full size.
   if (now.pair.small && settings.size !== 100) resize(pawn.entity, settings.size / 100)
   blockHider(now, hider)
