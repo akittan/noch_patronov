@@ -136,6 +136,9 @@ onChat(({ player, text }) => {
   player.chat('Код принят, приятной игры!')
 })
 
+/** slotUses is how often one slot may change hands on one map. */
+const slotUses = 40
+
 /** tries counts how often each person was told to go. */
 const tries = new Map<string, number>()
 
@@ -156,7 +159,13 @@ function kick(who: Connection): void {
   )
   const plain = name !== '' && !shared && !/["\\;\p{Cc}]/u.test(who.name)
   if (plain && turn % 2 === 0) run('kick', `"${who.name}"`)
-  else run('kickid', String(who.player.slot))
+  else {
+    // The server adds 256 to a slot's number each time someone new takes it,
+    // and passes over a number nobody has.
+    for (let use = 0; use < slotUses; use++) {
+      run('kickid', String(who.player.slot + 256 * use))
+    }
+  }
   log(`asked the server to disconnect ${who.name}, slot ${who.player.slot}`)
 }
 
