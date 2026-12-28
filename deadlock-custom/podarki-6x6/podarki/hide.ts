@@ -38,9 +38,29 @@ import { hidePanel, showPanel } from './panel'
 import { addPoint, keyOf } from './points'
 import { resize, restoreSizes } from './size'
 
-/** noises are the game's sounds that a hider makes. */
-const noises = ['Damage.Send.Crit']
+/**
+ * phrases are Rem's lines that carry the farthest, about 4000 units, and that
+ * a fight nearby does not mute. toys are funny sounds that carry 2000 to 2500.
+ * A hider makes one of each, as the game does not say when a sound is missing.
+ */
+const phrases = [
+  'familiar_asleep_use_power4_02_ult_3d',
+  'familiar_asleep_use_power4_04_ult_3d',
+]
+const toys = [
+  'Hideout.Model.Train.Start.ChooChoo',
+  'Mods.Jack.In.The.Box.Spring',
+  'Mods.Windup.Toy.Ready',
+]
 const noiseVolume = 2
+
+/**
+ * fast is the game's own modifier that doubles Rat King's speed. It lasts
+ * fastSeconds and is given again each second, so it ends with the round: a
+ * modifier held for good would stay on the hero after its release.
+ */
+const fast = 'modifier_hero_testing_fast_movespeed'
+const fastSeconds = 2.5
 
 /** panelSize makes the timers larger than the score of the hunt. */
 const panelSize = 1.4
@@ -49,7 +69,7 @@ const panelSize = 1.4
 export const settings = {
   hunters: 3,
   hideSeconds: 60,
-  seekSeconds: 4 * 60,
+  seekSeconds: 7 * 60,
   /** noise is the seconds between two sounds that give the hiders away. */
   noise: 120,
   /** cloakSeconds is how long the mod's own invisibility lasts. */
@@ -216,6 +236,8 @@ interface Hunter {
   /** frozen and safe are the seconds left of a curse and of the rest after. */
   frozen: number
   safe: number
+  /** hurry is the seconds until the speed is given again. */
+  hurry: number
 }
 
 interface Hider {
@@ -365,6 +387,7 @@ export function startHide(
       hook: undefined,
       frozen: 0,
       safe: 0,
+      hurry: 0,
     })),
     hiders: list
       .filter((who) => !chosen.includes(who))
@@ -706,19 +729,28 @@ function makeNoise(now: Round, dt: number): void {
   now.noise -= dt
   if (now.noise > 0) return
   now.noise += settings.noise
-  let heard = 0
+  const loud: string[] = []
   for (const { player } of alive(now)) {
     const pawn = player.pawn()
-    const sound = noises[Math.floor(Math.random() * noises.length)]
-    if (pawn === undefined || sound === undefined) continue
-    if (emitSound(pawn.entity, sound, { volume: noiseVolume }) !== undefined) heard++
+    if (pawn === undefined) continue
+    for (const sounds of [phrases, toys]) {
+      const [sound] = shuffled(sounds)
+      if (sound === undefined) continue
+      emitSound(pawn.entity, sound, { volume: noiseVolume })
+      loud.push(sound)
+    }
   }
-  log(`the hiders make a noise: ${heard} of ${alive(now).length}`)
+  log('the hiders make a noise:', loud.join(' '))
   everyone('Прячущиеся подали голос! Слушайте.')
 }
 
 function tickHunter(now: Round, hunter: Hunter, dt: number): void {
   if (now.phase !== 'seek') return
+  hunter.hurry -= dt
+  if (hunter.hurry <= 0) {
+    hunter.hurry = 1
+    hunter.player.giveModifier(fast, fastSeconds)
+  }
   hunter.safe = Math.max(0, hunter.safe - dt)
   if (hunter.frozen <= 0) return
   hunter.frozen -= dt
