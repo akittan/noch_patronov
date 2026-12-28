@@ -1136,7 +1136,11 @@ export function endHide(): void {
       const away = home.hero !== 0 && player.pawn()?.team !== home.team
       return here && (away || !standing(player))
     })
-    for (const { player } of lying) if (!standing(player)) player.respawn()
+    for (const { player, home } of lying) {
+      if (standing(player)) continue
+      if (tries < 2 || !bots.has(player.slot)) player.respawn()
+      else replaceBot(player, home)
+    }
     if (lying.length > 0 && ++tries < 6) {
       restore = { wait: 2, run: settle }
       return
@@ -1146,6 +1150,15 @@ export function endHide(): void {
     setGateNews(true)
   }
   restore = { wait: 4, run: settle }
+}
+
+/** replaceBot seats a new bot for one that the game will not revive. */
+function replaceBot(player: Player, { hero: id, team }: Home): void {
+  const name = players().find((who) => who.player.slot === player.slot)?.name
+  const hero = heroes.find((each) => each.id === id)?.name
+  if (name === undefined || hero === undefined) return
+  player.removeBot()
+  addBot({ name, team, hero })
 }
 
 /** resetHide forgets the round when a new map loads. */
@@ -1171,14 +1184,21 @@ export function resetHide(): void {
  * the side with fewer heroes.
  */
 export function fillWithBots(count: number): number {
+  // New bots have no hero for a moment, so they are counted here.
+  const sizes = new Map(
+    [hiderTeam, hunterTeam].map((team) => [
+      team,
+      players().filter((who) => who.player.pawn()?.team === team).length,
+    ]),
+  )
   let added = 0
   for (const { name: hero } of shuffled(heroes)) {
     if (added >= count) break
     const name = `Бот ${players().filter((who) => who.bot).length + 1}`
-    const on = (team: number) =>
-      players().filter((who) => who.player.pawn()?.team === team).length
-    const team = on(hiderTeam) <= on(hunterTeam) ? hiderTeam : hunterTeam
-    if (addBot({ name, team, hero }) !== undefined) added++
+    const [team, size] = [...sizes].sort((a, b) => a[1] - b[1])[0] ?? [hiderTeam, 0]
+    if (addBot({ name, team, hero }) === undefined) continue
+    sizes.set(team, size + 1)
+    added++
   }
   return added
 }

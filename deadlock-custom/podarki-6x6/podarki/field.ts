@@ -166,6 +166,7 @@ export function forgetField(): void {
   field = undefined
   chosen = undefined
   found = undefined
+  clear = undefined
 }
 
 /** chooseSpot moves the Star's spot, and saves it for the next matches. */
@@ -180,30 +181,47 @@ export function starSpot(): Vector | undefined {
   return chosen ?? found
 }
 
+/** rings are the distances from the Star at which a crowd may stand. */
+const rings = [350, 250, 450, 150]
+
+/** clear are the free places round the Star, or undefined before a look. */
+let clear: { round: Vector; places: Vector[] } | undefined
+
 /**
- * nearStar finds a clear street spot a few steps from the Star's spot. Each
- * turn, 0 to 11, starts from another side, so a crowd spreads out.
+ * nearStar gives a clear street spot a few steps from the Star's spot, another
+ * one for each turn from 0 on, so that a crowd spreads out.
  */
 export function nearStar(turn: number): Vector | undefined {
   const spot = starSpot()
   if (spot === undefined) return undefined
+  if (clear?.round !== spot) clear = { round: spot, places: clearRound(spot) }
+  const { places } = clear
+  return places[turn % places.length] ?? { ...spot, z: spot.z + 10 }
+}
+
+/** clearRound finds up to twelve places that nothing parts from the spot. */
+function clearRound(spot: Vector): Vector[] {
+  const places: Vector[] = []
   const eye = { ...spot, z: spot.z + 60 }
-  for (let step = 0; step < 12; step++) {
-    const angle = ((turn + step) * Math.PI) / 6
-    const x = spot.x + 350 * Math.cos(angle)
-    const y = spot.y + 350 * Math.sin(angle)
-    const street = streetUnder({ x, y, z: spot.z })
-    if (street === undefined || Math.abs(street.z - spot.z) > 100) continue
-    const way = trace({
-      start: eye,
-      end: { x, y, z: eye.z },
-      layers: Layers.solid,
-    })
-    if (way !== undefined && !('hit' in way)) {
-      return { ...street, z: street.z + 10 }
+  for (const ring of rings) {
+    for (let step = 0; step < 12 && places.length < 12; step++) {
+      const angle = (step * Math.PI) / 6
+      const x = spot.x + ring * Math.cos(angle)
+      const y = spot.y + ring * Math.sin(angle)
+      const street = streetUnder({ x, y, z: spot.z })
+      if (street === undefined || Math.abs(street.z - spot.z) > 100) continue
+      const way = trace({
+        start: eye,
+        end: { x, y, z: eye.z },
+        layers: Layers.solid,
+      })
+      if (way !== undefined && !('hit' in way)) {
+        places.push({ ...street, z: street.z + 10 })
+      }
     }
   }
-  return { ...spot, z: spot.z + 10 }
+  log(`${places.length} places to stand round the star`)
+  return places
 }
 
 /**
