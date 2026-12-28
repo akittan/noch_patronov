@@ -118,7 +118,8 @@ async function call(method, path, body) {
  * match without the Star, or undefined when no match runs.
  */
 function matchKind() {
-  const kind = readFresh('match.txt', 30)?.trim()
+  if (readFresh('pult-state.json', 75) === undefined) return undefined
+  const kind = readFresh('match.txt', Infinity)?.trim()
   return kind === 'on' || kind === 'plain' ? kind : undefined
 }
 

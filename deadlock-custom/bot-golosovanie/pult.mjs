@@ -13,7 +13,7 @@ const idFile = join(import.meta.dirname, 'pult-id.txt')
 const refreshSeconds = Number(process.env.PULT_REFRESH ?? 8)
 
 /** aliveSeconds is how old the mod's news may be before it counts as gone. */
-const aliveSeconds = 30
+const aliveSeconds = 75
 
 /** hidden is the flag of an answer that only the person who pressed sees. */
 const hidden = 64
@@ -68,10 +68,22 @@ const risky = {
 const sleep = (seconds) =>
   new Promise((resolve) => setTimeout(resolve, seconds * 1000))
 
-/** readState is the match as the mod wrote it moments ago, or undefined. */
+/**
+ * readState is the match as the mod last wrote it, or undefined. The mod
+ * writes rarely, so the time since then comes off whatever counts down.
+ */
 function readState() {
   try {
-    return JSON.parse(readFresh('pult-state.json', aliveSeconds) ?? '')
+    const state = JSON.parse(readFresh('pult-state.json', aliveSeconds) ?? '')
+    const age = Math.max(0, (Date.now() - state.at) / 1000)
+    const later = (left) => Math.max(0, left - age)
+    if (typeof state.gift === 'number') state.gift = later(state.gift)
+    if (state.trouble) state.trouble.left = later(state.trouble.left)
+    if (state.star && !state.star.paused) {
+      if (state.star.coming > 0) state.star.coming = later(state.star.coming)
+      else state.star.left = later(state.star.left)
+    }
+    return state
   } catch {
     return undefined
   }

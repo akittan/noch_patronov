@@ -117,6 +117,7 @@ const owed = new Set<string>()
 const hosts = new Set<string>(hostSteamIds)
 let now = 0
 let lastTick = 0
+let deskTurn = false
 
 /** lastFrame is the previous frame's game time, or undefined before one. */
 let lastFrame: number | undefined
@@ -593,7 +594,7 @@ hostCommand('host', (host, args) => {
 })
 
 /** state is the match as the control page shows it. */
-function state(): unknown {
+function state(): object {
   return {
     mode: hiding() ? 'hide' : (playing ?? (gateClosed() ? 'gate' : 'stopped')),
     needsNew: mapUsed() && !hiding(),
@@ -608,7 +609,6 @@ function state(): unknown {
       bot: who.bot,
       away: who.away,
       team: who.player.pawn()?.team ?? 0,
-      alive: alive(who),
       points: pointsOf(who),
     })),
   }
@@ -666,11 +666,13 @@ function frame(timeSeconds: number): void {
   lastTick = now
   tick(now)
   survey()
-  checkDesk(order)
+  // One file is read each time, as every read holds the game up a little.
+  deskTurn = !deskTurn
+  if (!deskTurn) checkDesk(order)
   showDesk(0.5, state)
   // Until the Star is there, the viewers cannot vote for it to run away.
-  tellMatch(playing === 'hunt' && !starHere() ? 'plain' : playing, 0.5)
-  checkVotes(playing !== undefined)
+  tellMatch(playing === 'hunt' && !starHere() ? 'plain' : playing)
+  if (deskTurn) checkVotes(playing !== undefined)
 
   // Pay anyone who was dead or still choosing a hero at /go.
   if (started && playing !== 'plain') {

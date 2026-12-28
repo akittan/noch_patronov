@@ -5,8 +5,8 @@
 // "7" and the reason the trouble did not start.
 //
 // While a match runs, match.txt says "on", or "plain" for one without the
-// Star, and is written again every few
-// seconds, so the program can tell a running match from a server that died.
+// Star. The program tells a server that died by pult-state.json, which is
+// written again every half a minute (desk.ts).
 import { log, readFile, writeFile } from 'modlock'
 
 import { startTrouble } from './troubles'
@@ -35,21 +35,11 @@ export function checkVotes(open: boolean): void {
   writeFile('vote-done.txt', `${vote.id} ${problem ?? 'ok'}\n`)
 }
 
-/** beatSeconds is how often match.txt is written again; the bot allows 30. */
-const beatSeconds = 15
-
 let told = ''
-let sinceBeat = 0
 
-/** tellMatch keeps match.txt true; call it with the seconds since last time. */
-export function tellMatch(
-  playing: 'hunt' | 'plain' | undefined,
-  seconds: number,
-): void {
-  const open = playing !== undefined
-  const state = !open ? 'off' : playing === 'plain' ? 'plain' : 'on'
-  sinceBeat += seconds
-  if (state === told && (!open || sinceBeat < beatSeconds)) return
-  if (writeFile('match.txt', `${state}\n`)) told = state
-  sinceBeat = 0
+/** tellMatch keeps match.txt true, and writes it only when it changes. */
+export function tellMatch(playing: 'hunt' | 'plain' | undefined): void {
+  const state =
+    playing === undefined ? 'off' : playing === 'plain' ? 'plain' : 'on'
+  if (state !== told && writeFile('match.txt', `${state}\n`)) told = state
 }
