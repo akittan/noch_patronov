@@ -989,17 +989,27 @@ export function endHide(): void {
     }
   }
   giveBack()
-  restore = {
-    wait: 4,
-    run: () => {
-      giveBack()
-      for (const { player } of all) {
-        if ((player.pawn()?.health ?? 1) <= 0) player.respawn()
-      }
-      set('citadel_allow_duplicate_heroes', false)
-      setGateNews(true)
-    },
+
+  // A caught player can take a while to stand again, so ask a few times.
+  let tries = 0
+  const settle = () => {
+    giveBack()
+    const lying = all.filter(({ key, player }) => {
+      const here = players().some(
+        (who) => who.player.slot === player.slot && keyOf(who) === key,
+      )
+      return here && (player.pawn()?.health ?? 0) <= 0
+    })
+    for (const { player } of lying) player.respawn()
+    if (lying.length > 0 && ++tries < 6) {
+      restore = { wait: 2, run: settle }
+      return
+    }
+    log(`after hide and seek: ${lying.length} of ${all.length} not back yet`)
+    set('citadel_allow_duplicate_heroes', false)
+    setGateNews(true)
   }
+  restore = { wait: 4, run: settle }
 }
 
 /** resetHide forgets the round when a new map loads. */
@@ -1020,13 +1030,19 @@ export function resetHide(): void {
   setGateNews(true)
 }
 
-/** fillWithBots adds bots, who stand still, to try a round alone. */
+/**
+ * fillWithBots adds bots, who stand still, to try a game alone. Each joins
+ * the side with fewer heroes.
+ */
 export function fillWithBots(count: number): number {
   let added = 0
   for (const { name: hero } of shuffled(heroes)) {
     if (added >= count) break
     const name = `Бот ${players().filter((who) => who.bot).length + 1}`
-    if (addBot({ name, team: hiderTeam, hero }) !== undefined) added++
+    const on = (team: number) =>
+      players().filter((who) => who.player.pawn()?.team === team).length
+    const team = on(hiderTeam) <= on(hunterTeam) ? hiderTeam : hunterTeam
+    if (addBot({ name, team, hero }) !== undefined) added++
   }
   return added
 }
