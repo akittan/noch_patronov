@@ -31,7 +31,7 @@ import {
 } from 'modlock'
 import { run as runCommand, set } from 'modlock/console'
 
-import { clearDoomed, doom, watchHits } from './effects'
+import { clearDoomed, doom, undoom, watchHits } from './effects'
 import { nearStar, starSpot, survey } from './field'
 import { gateClosed, setGateNews } from './gate'
 import { want } from './holds'
@@ -242,13 +242,6 @@ const cloakedStates = [
   'MODIFIER_STATE_UNIT_STATUS_HIDDEN',
   'MODIFIER_STATE_INVISIBLE_ON_MINIMAP',
 ]
-/** watcherButtons would switch a caught player's view to someone hiding. */
-const watcherButtons =
-  Buttons.specNext |
-  Buttons.specPrev |
-  Buttons.specMode |
-  Buttons.specToggleTeam
-
 interface Hunter {
   readonly key: string
   readonly player: Player
@@ -283,9 +276,8 @@ interface Hider {
   rest: number
   /** out is the seconds since the hider was caught, or undefined before. */
   out: number | undefined
-  /** watching is the hunter's entity the caught hider's camera is on. */
-  watching: number | undefined
-  tries: number
+  /** parked is true once a caught hider stands at the base again. */
+  parked: boolean
   /** blocked are the buttons withheld from the hider now. */
   blocked: bigint
 }
@@ -364,6 +356,9 @@ function homeOf(player: Player): Home {
 
 /** teamTries is how often a refused side is asked for again. */
 const teamTries = 4
+
+/** caughtSeconds is how long a caught hider lies dead. */
+const caughtSeconds = 5
 
 /** heroSeconds is the longest wait for everyone's new hero to appear. */
 const heroSeconds = 12
@@ -446,8 +441,7 @@ export function startHide(
         cloaked: 0,
         rest: 0,
         out: undefined,
-        watching: undefined,
-        tries: 0,
+        parked: false,
         blocked: 0n,
       })),
     hits: [],
@@ -652,7 +646,7 @@ function awaitHero(
 function beginHiding(now: Round): void {
   now.phase = 'hide'
   now.left = settings.hideSeconds
-  setRespawnDelay(3600)
+  setRespawnDelay(caughtSeconds)
   const off = sides(now).filter(({ player, team }) => player.pawn()?.team !== team)
   const strange = sides(now).filter(({ player, hero }) => !ready(player, hero))
 
@@ -698,7 +692,7 @@ function catchHider(now: Round, hider: Hider, by: Hunter | undefined): void {
   const how = hunter === undefined ? 'погибает сам' : `ищет ${hunter.name}`
   log(`caught: ${hider.name}, ${hunter?.name ?? 'died'}`)
   everyone(`Попался: ${hider.name} (${how}). Прячутся ещё: ${alive(now).length}.`)
-  announce(hider.player, 'Тебя поймали', 'До конца раунда ты смотришь')
+  announce(hider.player, 'Тебя поймали', 'Ты оживёшь на базе и подождёшь там конца раунда')
 }
 
 onMelee(({ attackerPlayer, hits }) => {
@@ -934,7 +928,7 @@ function tickHunter(now: Round, hunter: Hunter, dt: number): void {
 function tickHider(now: Round, hider: Hider, dt: number): void {
   if (hider.out !== undefined) {
     hider.out += dt
-    tickCaught(now, hider)
+    tickCaught(hider, dt)
     return
   }
   if (!hider.placed) {
@@ -973,38 +967,28 @@ function blockHider(now: Round, hider: Hider): void {
   if (hider.player.blockInput(buttons)) hider.blocked = buttons
 }
 
-/** tickCaught keeps a caught hider dead and their camera on a hunter. */
-function tickCaught(now: Round, hider: Hider): void {
-  const pawn = hider.player.pawn()
+/**
+ * tickCaught lets a caught hider come back the game's own way, and holds them
+ * still at their base until the round is over. Holding them dead with their
+ * camera on a hunter made their game crash.
+ */
+function tickCaught(hider: Hider, dt: number): void {
+  const { player } = hider
+  const out = hider.out ?? 0
+  const pawn = player.pawn()
   if (pawn !== undefined && pawn.health > 0) {
-    // A second of grace for the kill to land, then try it again.
-    if ((hider.out ?? 0) < 1) return
-    hider.out = 0
-    hider.watching = undefined
-    hider.tries++
-    if (hider.tries < 3) {
-      doom(pawn.entity)
-      hider.player.kill()
-      return
-    }
-    // A hero who will not die waits at the hunters' base, out of the way.
-    const base = hunterBase()
-    if (base !== undefined) hider.player.teleport(base, pawn.eyeAngles)
-    hider.player.freeze(true)
-    if (hider.tries === 3) log(`${hider.name} does not die, parked at the base`)
+    // A second of grace for the kill to land.
+    if (hider.parked || out < 1) return
+    hider.parked = true
+    undoom(pawn.entity)
+    player.freeze(true)
+    log(`slot ${player.slot} waits at the base`)
     return
   }
-  if ((hider.out ?? 0) < 1.5) return
-  const targets = now.hunters.flatMap(({ player }) => player.pawn()?.entity ?? [])
-  const [first] = targets
-  if (first === undefined) return
-  if (hider.watching !== undefined && targets.includes(hider.watching)) return
-  hider.player.blockInput(watcherButtons)
-  const taken = hider.player.watch(first, true)
-  if (hider.watching === undefined) {
-    log(`${hider.name} watches a hunter:`, taken ? 'ok' : 'refused')
-  }
-  hider.watching = first
+  hider.parked = false
+  if (out < caughtSeconds + 3) return
+  // The game did not bring them back by itself, so ask now and then.
+  if (Math.floor(out / 3) !== Math.floor((out - dt) / 3)) player.respawn()
 }
 
 function holdStates(now: Round): void {
@@ -1119,7 +1103,6 @@ export function endHide(): void {
   // Everyone gets their own hero and team back; the caught ones too.
   setRespawnDelay()
   const all = [...hunters, ...hiders]
-  for (const { player } of hiders) player.unwatch()
   for (const { player, armed } of hiders) if (armed) player.clearItems()
   const bots = botSlots()
   const giveBack = () => {

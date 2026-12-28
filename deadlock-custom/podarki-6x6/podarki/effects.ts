@@ -58,6 +58,10 @@ export function doom(entity: number): void {
   doomed.add(entity)
 }
 
+export function undoom(entity: number): void {
+  doomed.delete(entity)
+}
+
 export function clearDoomed(): void {
   doomed.clear()
 }
