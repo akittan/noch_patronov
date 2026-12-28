@@ -13,7 +13,7 @@
 //   /new                load the map again for the next match
 //   /stop               stop the gifts, the hunt and a running trouble
 //   /trouble NAME       start a trouble for everyone; without a name, list them
-//   /time MINUTES       change the hunt's length
+//   /time MINUTES       change a round's length
 //   /delay MINUTES      change how long after /go the Star appears
 //   /zone RADIUS        change the size of the circle where the Star pays
 //   /center             put the Star's waiting place where you stand
@@ -529,7 +529,7 @@ hostCommand('time', (host, args) => {
     return
   }
   setRound(minutes)
-  everyone(`Охота за Звездой длится ${minutes} мин.`)
+  everyone(`Раунд охоты длится ${minutes} мин.`)
 })
 
 hostCommand('delay', (host, args) => {

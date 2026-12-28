@@ -45,7 +45,7 @@ const cards = {
 const numbers = {
   every: ['every', '', 'Подарки и уголь: раз в сколько минут', 1, 30],
   delay: ['delay', '', 'Охота: через сколько минут Звезда', 0, 30],
-  time: ['time', '', 'Охота: сколько минут', 1, 60],
+  time: ['time', '', 'Охота: сколько минут идёт раунд', 1, 60],
   zone: ['zone', '', 'Охота: радиус круга', 500, 6000],
   hunters: ['прятки', 'ищут ', 'Прятки: сколько ищущих', 1, 6],
   hide: ['прятки', 'спрятаться ', 'Прятки: секунд, чтобы спрятаться', 10, 180],
@@ -128,14 +128,14 @@ function describe(state, last) {
     if (state.needsNew) lines.push('После пряток сначала нажми «Новый матч».')
     const { star, trouble } = state
     if (star !== undefined && star !== null && state.mode === 'hunt') {
-      if (star.coming > 0) lines.push(`Звезда появится ${moment('star', star.coming)}, пока обычный матч.`)
+      if (star.coming > 0) lines.push(`Раунд ${star.round}: Звезда появится ${moment('star', star.coming)}. Победы ${star.wins?.join(':')}.`)
       const where = star.carrier
         ? `у игрока ${clean(star.carrier)}`
         : star.fallen
           ? 'лежит на земле'
           : 'в центре'
       if (!(star.coming > 0)) lines.push(
-        `Звезда ${where}. Счёт: команда 1 ${clock(star.score[0])}, команда 2 ${clock(star.score[1])}. Охота закончится ${moment('hunt', star.left)}.`,
+        `Звезда ${where}. Раунд ${star.round}, победы ${star.wins?.join(':')}. Держали: команда 1 ${clock(star.score[0])}, команда 2 ${clock(star.score[1])}. Раунд закончится ${moment('hunt', star.left)}.`,
       )
     }
     if (trouble) lines.push(`Беда «${trouble.name}», закончится ${moment(`trouble ${trouble.name}`, trouble.left)}.`)

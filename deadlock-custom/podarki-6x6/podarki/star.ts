@@ -1,5 +1,6 @@
 // star runs the hunt for the Star, which appears some minutes into the
-// match. It waits in the middle of the map until a
+// match, in rounds: when the time is up the team that held it less dies, and
+// the next round begins. The Star waits in the middle of the map until a
 // hero punches it. Its carrier earns souls, and their team earns seconds, but
 // only in a circle round the middle. Killing the carrier takes the Star, and
 // an enemy's punch knocks it to the ground, where the next punch picks it up.
@@ -16,6 +17,7 @@ import {
   watchInput,
   type Connection,
   type Pawn,
+  type Player,
   type Vector,
 } from 'modlock'
 
@@ -78,7 +80,17 @@ const carrierStates = [
 /** delaySeconds is how long after /go the Star appears. */
 let delaySeconds = 5 * 60
 
-/** roundSeconds is how long the hunt lasts once the Star is there. */
+/**
+ * restSeconds is the pause between two rounds, and reviveSeconds when the
+ * losers come back in it, so that they reach the middle in time.
+ */
+const restSeconds = 20
+const reviveSeconds = 5
+
+/** panelSize makes the score larger than the panel's plain text. */
+const panelSize = 1.4
+
+/** roundSeconds is how long a round lasts once the Star is there. */
 let roundSeconds = 10 * 60
 
 /** finalSeconds is how long the last stretch is, where holding pays double. */
@@ -97,8 +109,15 @@ let paused = false
 /** coming is the seconds until the Star appears, or 0 once it is there. */
 let coming = 0
 
-/** score holds each team's seconds. */
+/** score holds each team's seconds in this round, and wins their rounds. */
 const score = new Map<number, number>()
+const wins = new Map<number, number>()
+
+/** number counts the rounds of a hunt from 1. */
+let number = 1
+
+/** losers are the last round's, who still have to be revived. */
+let losers: Player[] = []
 
 /** carrier is the slot that holds the Star, or undefined while it waits. */
 let carrier: number | undefined
@@ -144,9 +163,12 @@ function clock(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
 }
 
-/** sides gives the seconds of a player's team and of the other one. */
-function sides(who: Connection): readonly [number, number] {
-  const [a, b] = [score.get(2) ?? 0, score.get(3) ?? 0]
+/** sides gives a number of a player's team and that of the other one. */
+function sides(
+  who: Connection,
+  from: ReadonlyMap<number, number> = score,
+): readonly [number, number] {
+  const [a, b] = [from.get(2) ?? 0, from.get(3) ?? 0]
   return who.player.pawn()?.team === 3 ? [b, a] : [a, b]
 }
 
@@ -171,7 +193,7 @@ export function starStatus(who: Connection): string {
       : fallen === undefined
         ? 'в центре'
         : 'на земле'
-  return `Звезда ${place}. ${scoreLine(who)}. Осталось ${clock(left)}.`
+  return `Раунд ${number}, победы ${sides(who, wins).join(':')}. Звезда ${place}. ${scoreLine(who)}. Осталось ${clock(left)}.`
 }
 
 /** starState is the hunt as the host's control page shows it. */
@@ -182,6 +204,8 @@ export function starState(): unknown {
     paused,
     coming,
     delay: delaySeconds / 60,
+    round: number,
+    wins: [wins.get(2) ?? 0, wins.get(3) ?? 0],
     score: [score.get(2) ?? 0, score.get(3) ?? 0],
     carrier: bySlot(carrier)?.name,
     fallen: fallen !== undefined,
@@ -268,11 +292,9 @@ export function startStar(): boolean {
   watchInput(Buttons.parry)
   if (left !== undefined) return true
   coming = delaySeconds
-  left = roundSeconds
-  nextNews = 60
-  finalTold = false
-  score.clear()
-  settle(undefined)
+  number = 1
+  wins.clear()
+  beginRound()
   if (coming > 0) {
     announce(() => [
       'Охота за Звездой',
@@ -282,17 +304,27 @@ export function startStar(): boolean {
   return true
 }
 
+/** beginRound sets the clock and the score back. */
+function beginRound(): void {
+  left = roundSeconds
+  nextNews = 60
+  finalTold = false
+  score.clear()
+  settle(undefined)
+}
+
 /** appear tells everyone that the Star is there. */
 function appear(): void {
   coming = 0
   announce(() => [
-    'Звезда появилась!',
-    'Она ждёт в центре, забери её ударом кулака. Чья команда продержит её дольше, та и победит',
+    number === 1 ? 'Звезда появилась!' : `Раунд ${number}: Звезда в центре!`,
+    'Она ждёт в центре, забери её ударом кулака. Чья команда продержит её дольше, та победит, а проигравшие погибнут',
   ])
 }
 
 /** pauseStar takes the Star away and keeps the score. */
 export function pauseStar(): void {
+  revive()
   settle(undefined)
   watchInput(0n)
   hidePanel()
@@ -312,7 +344,7 @@ export function setRound(minutes: number): void {
 /** setDelay changes when the Star appears, also of a hunt still waiting. */
 export function setDelay(minutes: number): void {
   const seconds = minutes * 60
-  if (coming > 0) coming = Math.max(0.01, coming + seconds - delaySeconds)
+  if (coming > 0 && number === 1) coming = Math.max(0.01, coming + seconds - delaySeconds)
   delaySeconds = seconds
 }
 
@@ -329,36 +361,57 @@ export function resetStar(): void {
   left = undefined
   coming = 0
   paused = false
+  losers = []
+  number = 1
+  wins.clear()
   score.clear()
   settle(undefined)
 }
 
+/** revive brings back the losers of a round who are still dead. */
+function revive(): void {
+  for (const player of losers.splice(0)) {
+    if ((player.pawn()?.health ?? 1) <= 0) player.respawn()
+  }
+}
+
+/** finish ends a round: the losers die, and the next one begins soon. */
 function finish(): void {
   const [a, b] = [Math.floor(score.get(2) ?? 0), Math.floor(score.get(3) ?? 0)]
+  const winner = a === b ? undefined : a > b ? 2 : 3
+  if (winner !== undefined) wins.set(winner, (wins.get(winner) ?? 0) + 1)
+  log(`round ${number} ends ${a}:${b}, wins ${wins.get(2) ?? 0}:${wins.get(3) ?? 0}`)
   announce((who) => {
     const team = who.player.pawn()?.team
     const title =
-      a === b
+      winner === undefined
         ? 'Ничья!'
-        : (a > b ? 2 : 3) === team
-          ? 'Ваша команда победила!'
-          : 'Победили враги'
-    return [title, scoreLine(who)]
+        : winner === team
+          ? 'Ваша команда выиграла раунд!'
+          : 'Раунд выиграли враги'
+    return [title, `${scoreLine(who)}. Победы ${sides(who, wins).join(':')}`]
   })
-  if (a !== b) {
-    const winners = players().filter(
-      (who) => who.player.pawn()?.team === (a > b ? 2 : 3),
-    )
+  if (winner !== undefined) {
+    const names = players()
+      .filter((who) => who.player.pawn()?.team === winner)
+      .map((who) => who.name)
     everyone(
-      `Охоту выиграли: ${winners.map((who) => who.name).join(', ')}. Счёт ${clock(Math.max(a, b))} : ${clock(Math.min(a, b))}.`,
+      `Раунд ${number} выиграли: ${names.join(', ')}. Счёт ${clock(Math.max(a, b))} : ${clock(Math.min(a, b))}.`,
     )
   }
-  settle(undefined)
-  watchInput(0n)
-  hidePanel()
   hideBeacon()
-  dropBorder()
-  left = undefined
+  number++
+  beginRound()
+  coming = restSeconds
+
+  // The losers die after the Star left its carrier, so nobody gains it.
+  if (winner === undefined) return
+  for (const { player } of players()) {
+    const pawn = player.pawn()
+    if (pawn === undefined || pawn.team === winner) continue
+    if (pawn.health > 0) player.kill()
+    losers.push(player)
+  }
 }
 
 /** tickStar moves the hunt on by dt seconds. */
@@ -371,8 +424,17 @@ export function tickStar(dt: number): void {
       if (before > 60 && coming <= 60) {
         announce(() => ['Звезда через минуту', 'Она появится в центре карты'])
       }
+      if (coming <= restSeconds - reviveSeconds) revive()
       for (const who of players()) {
-        if (!who.bot) showPanel(who, `Звезда через ${clock(Math.ceil(coming))}`)
+        if (who.bot) continue
+        const time = clock(Math.ceil(coming))
+        showPanel(
+          who,
+          number === 1
+            ? `Звезда через ${time}`
+            : `РАУНД ${number} через ${time}\n${winsLine(who)}`,
+          panelSize,
+        )
       }
       return
     }
@@ -409,6 +471,11 @@ export function tickStar(dt: number): void {
   showScore()
 }
 
+function winsLine(who: Connection): string {
+  const [ours, theirs] = sides(who, wins)
+  return `Победы: вы ${ours}, враги ${theirs}`
+}
+
 /** showScore keeps the score and the clock beside every hero. */
 function showScore(): void {
   if (left === undefined) return
@@ -423,7 +490,8 @@ function showScore(): void {
     const [ours, theirs] = sides(who)
     showPanel(
       who,
-      `${warning}${final}Вы ${clock(ours)}\nВраги ${clock(theirs)}\nОсталось ${clock(left)}`,
+      `${warning}${final}РАУНД ${number}: ${clock(left)}\nВы ${clock(ours)}\nВраги ${clock(theirs)}\n${winsLine(who)}`,
+      panelSize,
     )
   }
 }
