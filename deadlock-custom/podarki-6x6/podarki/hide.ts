@@ -377,7 +377,13 @@ export function startHide(
   })
   if (list.length < 2) return 'Нужно хотя бы два игрока. Для пробы можно добавить ботов.'
 
-  const count = Math.min(settings.hunters, list.length - 1)
+  // Bots cannot take the hunters' hero or side, so they hide if anyone else
+  // can hunt, and one person hides with them.
+  const people = list.filter((who) => !who.bot).length
+  const count = Math.max(
+    1,
+    Math.min(settings.hunters, (people > 0 ? people : list.length) - 1),
+  )
   const me = list.find((who) => who.player.slot === host?.slot)
   const others = list.filter((who) => role === undefined || who !== me)
   let chosen = pickHunters(others, count)
@@ -490,10 +496,14 @@ function askForHeroes(now: Round): void {
 /** tickHeroes waits for the heroes, and reports when the round may begin. */
 function tickHeroes(now: Round, dt: number): boolean {
   now.waited += dt
+  const bots = new Set(
+    players().flatMap((who) => (who.bot ? [who.player.slot] : [])),
+  )
   const missing = sides(now).filter(
     ({ player, hero, team }) =>
-      !ready(player, hero) ||
-      (now.asked <= teamTries && player.pawn()?.team !== team),
+      !bots.has(player.slot) &&
+      (!ready(player, hero) ||
+        (now.asked <= teamTries && player.pawn()?.team !== team)),
   )
   if (missing.length === 0) return true
   if (now.waited >= 1.5) {
@@ -516,13 +526,30 @@ function prepare(player: Player, { uses }: Side): void {
   }
 }
 
-/** hunterBase is where the hunters' side spawns. */
-function hunterBase(): Vector | undefined {
-  const spawn = findEntities('info_team_spawn').find(
+/** hunterBase is where the hunters' side spawns; each turn is another spot. */
+function hunterBase(turn = 0): Vector | undefined {
+  const spawns = findEntities('info_team_spawn').filter(
     (entity) =>
       readField(entity, 'CBaseEntity', 'm_iTeamNum', 'uint8') === hunterTeam,
   )
+  const spawn = spawns[turn % spawns.length]
   return spawn === undefined ? undefined : entityPosition(spawn)?.position
+}
+
+/** atBase is how far from a spawn a hunter may stand and still be home. */
+const atBase = 2000
+
+/**
+ * bringHome takes a hunter to the base. A new hero appears there by itself,
+ * but whoever had the right hero and side already stays where they stood.
+ */
+function bringHome(player: Player, turn: number): void {
+  const base = hunterBase(turn)
+  const at = player.pawn()?.position
+  if (base === undefined || at === undefined) return
+  if (Math.hypot(at.x - base.x, at.y - base.y) <= atBase) return
+  log(`hunter ${turn + 1} was not at the base`)
+  player.teleport({ ...base, z: base.z + 10 }, facing(player))
 }
 
 /** beginHiding puts everyone in place once the heroes are there. */
@@ -537,14 +564,15 @@ function beginHiding(now: Round, spot: Vector): void {
   // Should the game refuse a side of more than six, everyone is an enemy.
   if (off.length > 0) setFreeForAll(true)
   log(`hide and seek begins: ${off.length} on the wrong team, ${strange.length} without the hero`)
-  for (const hunter of now.hunters) {
+  now.hunters.forEach((hunter, turn) => {
     const { player } = hunter
     prepare(player, pair.hunter)
+    bringHome(player, turn)
     hunter.hook = player.abilities().find(({ slot }) => slot === pair.pulls)?.entity
     player.blockInput(blockedFor(pair.hunter))
     player.freeze(true)
     announce(player, 'Ты ищешь', pair.hunter.text)
-  }
+  })
   now.hiders.forEach((hider, at) => {
     const { player } = hider
     prepare(player, pair.hider)
@@ -948,12 +976,17 @@ function finish(now: Round): void {
     names.push(who.name)
     if (!who.bot) addPoint(who)
   }
-  const title = survivors.length === 0 ? 'Поймали всех!' : 'Прятки окончены'
+  const title =
+    survivors.length === 0
+      ? 'Поймали всех'
+      : now.left <= 0
+        ? `Время вышло. Не нашли: ${survivors.length}`
+        : 'Ищущие вышли, раунд окончен'
   for (const { player, bot } of players()) {
     if (!bot) player.announce(title, `+1 очко: ${names.join(', ') || 'никому'}`)
   }
-  log(`hide and seek over, ${survivors.length} left hidden, points: ${names.join(', ')}`)
-  everyone(`${title} +1 очко: ${names.join(', ') || 'никому'}.`)
+  log(`hide and seek over: ${title} ${Math.ceil(now.left)} s left, points: ${names.join(', ')}`)
+  everyone(`${title}. +1 очко: ${names.join(', ') || 'никому'}.`)
   endHide()
 }
 
