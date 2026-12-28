@@ -27,7 +27,7 @@ const barSeconds = 10 * 60
 const readSeconds = 8
 
 /** codeSeconds is the time to write the code after joining. */
-const codeSeconds = 120
+const codeSeconds = 30
 
 /** codeMinutes is how long a code nobody used stays good. */
 const codeMinutes = 20
@@ -203,8 +203,8 @@ function needsCode(who: Connection, key: string, now: number): boolean {
   const due = asked.get(key)
   if (due === undefined) {
     asked.set(key, now + codeSeconds * 1000)
-    who.player.announce('Напиши код в чат', 'Код дал бот в Discord. Без него через 2 минуты отключит')
-    who.player.chat('Напиши в этот чат код, который дал бот в Discord. Без кода через 2 минуты отключит.')
+    who.player.announce('Напиши код в чат', 'Код дал бот в Discord. Без него через 30 секунд отключит')
+    who.player.chat('Напиши в этот чат код, который дал бот в Discord. Без кода через 30 секунд отключит.')
   } else if (now >= due) {
     asked.set(key, now + readSeconds * 1000)
     kick(who)
