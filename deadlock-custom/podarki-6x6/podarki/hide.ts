@@ -16,6 +16,7 @@ import {
   heroes,
   holdMatchClock,
   log,
+  onAbilityCast,
   onInput,
   onMelee,
   players,
@@ -85,6 +86,14 @@ export const settings = {
   grenade: 20,
 }
 
+/**
+ * curseItem is the game's own Curse, which every hider gets for one use. Its
+ * target also stands still. R stops a hunter only for a hider without it.
+ */
+const curseItem = 'upgrade_glitch'
+const itemKeys =
+  Buttons.item1 | Buttons.item2 | Buttons.item3 | Buttons.item4
+
 /** The curse stops the nearest hunter in reach, who is safe for a while after. */
 const curseReach = 1500
 const curseSeconds = 4
@@ -127,7 +136,7 @@ const pairs: readonly [Pair, Pair] = [
     hider: {
       hero: 'hero_familiar',
       uses: new Map([[0, 'pillow']]),
-      text: '1 подушка, 2 инвиз на 5 секунд, R заморозит ищущего рядом. Лезь в туннели',
+      text: '1 подушка, 2 инвиз на 5 секунд, Z курса: наведись на ищущего, он замрёт. Лезь в туннели',
     },
     hunter: {
       hero: 'hero_ratking',
@@ -143,7 +152,7 @@ const pairs: readonly [Pair, Pair] = [
     hider: {
       hero: 'hero_haze',
       uses: new Map([[1, 'smoke']]),
-      text: 'Дым даёт инвиз. R рядом с ищущим: он замрёт на 4 секунды',
+      text: 'Дым даёт инвиз. Z курса: наведись на ищущего, он замрёт',
     },
     hunter: {
       hero: 'hero_bebop',
@@ -195,7 +204,7 @@ function cloakKeys({ cloak, hider }: Pair): bigint {
 function blockedFor({ uses }: Side): bigint {
   return slotButtons.reduce(
     (all, button, slot) => (uses.has(slot) ? all : all | button),
-    Buttons.item1 | Buttons.item2 | Buttons.item3 | Buttons.item4 | Buttons.parry,
+    itemKeys | Buttons.parry,
   )
 }
 
@@ -210,7 +219,6 @@ const hunterStates = [
 ]
 const hiderStates = [
   'MODIFIER_STATE_SHOOTING_DISABLED',
-  'MODIFIER_STATE_ITEMS_DISABLED',
   'MODIFIER_STATE_MELEE_DISABLED',
 ]
 /** cloakedStates hide a hero's model, health bar and minimap icon. */
@@ -246,6 +254,8 @@ interface Hider {
   readonly player: Player
   readonly home: Home
   cursed: boolean
+  /** armed is true for a hider who holds the Curse item. */
+  armed: boolean
   /** cloaked is the seconds of invisibility left, and rest the cooldown. */
   cloaked: number
   rest: number
@@ -397,9 +407,10 @@ export function startHide(
         player: who.player,
         home: homeOf(who.player),
         cursed: false,
+        armed: false,
         cloaked: 0,
         rest: 0,
-              out: undefined,
+        out: undefined,
         watching: undefined,
         tries: 0,
         blocked: 0n,
@@ -534,11 +545,13 @@ function beginHiding(now: Round, spot: Vector): void {
   now.hiders.forEach((hider, at) => {
     const { player } = hider
     prepare(player, pair.hider)
+    hider.armed = player.giveItem(curseItem)
     player.teleport(nearStar(at) ?? spot, facing(player))
     announce(player, 'Прячься!', pair.hider.text)
   })
   const names = (player: Player | undefined) =>
     player?.abilities().filter(({ slot }) => slot >= 0 && slot < 4).map(({ name }) => name).join(' ')
+  log(`${now.hiders.filter(({ armed }) => armed).length} hiders hold the Curse`)
   log('hunter abilities:', names(now.hunters[0]?.player))
   log('hider abilities:', names(now.hiders[0]?.player))
 }
@@ -635,16 +648,45 @@ export function cloak(player: Player): void {
   hider.rest = settings.cloak
 }
 
-/** curse stops the nearest hunter in reach, once a round for each hider. */
+/** canCurse says whether a hider may use the Curse item now. */
+function canCurse(now: Round, { armed, cursed }: Hider): boolean {
+  return now.phase === 'seek' && armed && !cursed
+}
+
+onAbilityCast(({ player, name, target }) => {
+  const now = round
+  if (now === undefined || name !== curseItem) return
+  const hider = alive(now).find((each) => each.player.slot === player.slot)
+  if (hider === undefined || !canCurse(now, hider)) return
+  const hunter = now.hunters.find((each) => each.player.pawn()?.entity === target)
+  log(`${hider.name} casts the Curse on ${hunter === undefined ? target : 'a hunter'}`)
+  const hit = hunter ?? nearestHunter(now, player)
+  if (hit === undefined) hider.cursed = true
+  else stopHunter(hider, hit)
+})
+
+/** curse is what R does: it stops the nearest hunter, once a round. */
 export function curse(player: Player): void {
   if (round?.phase !== 'seek') return
   const hider = alive(round).find((each) => each.player.slot === player.slot)
   if (hider !== undefined) log(`${hider.name} asks for the curse`)
+  if (hider === undefined || hider.cursed) return
+  if (hider.armed) {
+    player.chat('Курса теперь предмет: наведись на ищущего и нажми Z.')
+    return
+  }
+  const best = nearestHunter(round, player)
+  if (best === undefined) player.chat('Рядом нет ищущего, курса осталась у тебя.')
+  else stopHunter(hider, best)
+}
+
+/** nearestHunter is the closest one in reach whom a curse may stop. */
+function nearestHunter(now: Round, player: Player): Hunter | undefined {
   const from = player.pawn()?.position
-  if (hider === undefined || hider.cursed || from === undefined) return
+  if (from === undefined) return undefined
   let best: Hunter | undefined
   let nearest = curseReach
-  for (const hunter of round.hunters) {
+  for (const hunter of now.hunters) {
     const at = hunter.player.pawn()?.position
     if (at === undefined || hunter.frozen > 0 || hunter.safe > 0) continue
     const far = Math.hypot(at.x - from.x, at.y - from.y, at.z - from.z)
@@ -653,15 +695,16 @@ export function curse(player: Player): void {
       best = hunter
     }
   }
-  if (best === undefined) {
-    player.chat('Рядом нет ищущего, курса осталась у тебя.')
-    return
-  }
+  return best
+}
+
+/** stopHunter spends a hider's curse and freezes the hunter. */
+function stopHunter(hider: Hider, best: Hunter): void {
   hider.cursed = true
   best.frozen = curseSeconds
   best.player.freeze(true)
   announce(best.player, 'Курса!', 'Ты стоишь 4 секунды')
-  announce(player, 'Курса сработала', 'Беги!')
+  announce(hider.player, 'Курса сработала', 'Беги!')
 }
 
 /** tickHide moves the round on by dt seconds. */
@@ -779,7 +822,9 @@ function tickHider(now: Round, hider: Hider, dt: number): void {
 
 /** blockHider keeps the keys closed that the round gives no use. */
 function blockHider(now: Round, hider: Hider): void {
-  const buttons = blockedFor(now.pair.hider) & ~keyOfSlot(now.pair.cloak)
+  const open =
+    keyOfSlot(now.pair.cloak) | (canCurse(now, hider) ? itemKeys : 0n)
+  const buttons = blockedFor(now.pair.hider) & ~open
   if (hider.blocked === buttons) return
   if (hider.player.blockInput(buttons)) hider.blocked = buttons
 }
@@ -824,11 +869,13 @@ function holdStates(now: Round): void {
     const pawn = player.pawn()
     if (pawn !== undefined) states.set(pawn.entity, hunterStates)
   }
-  for (const { player, cloaked } of alive(now)) {
+  for (const hider of alive(now)) {
+    const { player, cloaked } = hider
     const pawn = player.pawn()
     if (pawn === undefined) continue
     const extra = cloaked > 0 ? cloakedStates : []
-    states.set(pawn.entity, [...hiderStates, ...extra])
+    const items = canCurse(now, hider) ? [] : ['MODIFIER_STATE_ITEMS_DISABLED']
+    states.set(pawn.entity, [...hiderStates, ...items, ...extra])
   }
   want('hide', states)
 }
@@ -857,12 +904,17 @@ function showPanels(now: Round): void {
       showPanel(
         who,
         !seeking
-          ? `ПРЯЧЬСЯ: ${time}\nПотом 2: инвиз, R: курса`
-          : `ПРОДЕРЖИСЬ: ${time}\n${noise}${cloakLine(now, hider)}${hider.cursed ? 'R: курса потрачена' : 'R: курса готова'}`,
+          ? `ПРЯЧЬСЯ: ${time}\nПотом 2: инвиз, ${curseKey(hider)}: курса`
+          : `ПРОДЕРЖИСЬ: ${time}\n${noise}${cloakLine(now, hider)}${curseKey(hider)}: курса ${hider.cursed ? 'потрачена' : 'готова'}`,
         panelSize,
       )
     }
   }
+}
+
+/** curseKey is the key the curse is on, the first item's by default. */
+function curseKey({ armed }: Hider): string {
+  return armed ? 'Z' : 'R'
 }
 
 function cloakLine({ pair }: Round, { cloaked, rest }: Hider): string {
@@ -919,6 +971,7 @@ export function endHide(): void {
   setRespawnDelay()
   const all = [...hunters, ...hiders]
   for (const { player } of hiders) player.unwatch()
+  for (const { player, armed } of hiders) if (armed) player.clearItems()
   const giveBack = () => {
     for (const { player, home } of all) {
       const pawn = player.pawn()

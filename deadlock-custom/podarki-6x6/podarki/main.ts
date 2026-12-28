@@ -14,6 +14,7 @@
 //   /stop               stop the gifts, the hunt and a running trouble
 //   /trouble NAME       start a trouble for everyone; without a name, list them
 //   /time MINUTES       change the hunt's length
+//   /delay MINUTES      change how long after /go the Star appears
 //   /zone RADIUS        change the size of the circle where the Star pays
 //   /center             put the Star's waiting place where you stand
 //   /every MINUTES      change the time between two hand-outs
@@ -72,8 +73,10 @@ import {
 import {
   pauseStar,
   resetStar,
+  setDelay,
   setRound,
   setZone,
+  starHere,
   starState,
   starStatus,
   startStar,
@@ -511,11 +514,25 @@ hostCommand('беда', trouble)
 hostCommand('time', (host, args) => {
   const minutes = Number(args)
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 60) {
-    host.chat('Напиши число минут от 1 до 60, например: /time 20')
+    host.chat('Напиши число минут от 1 до 60, например: /time 10')
     return
   }
   setRound(minutes)
   everyone(`Охота за Звездой длится ${minutes} мин.`)
+})
+
+hostCommand('delay', (host, args) => {
+  const minutes = Number(args)
+  if (args === '' || !Number.isInteger(minutes) || minutes < 0 || minutes > 30) {
+    host.chat('Напиши число минут от 0 до 30, например: /delay 5')
+    return
+  }
+  setDelay(minutes)
+  host.chat(
+    minutes === 0
+      ? 'Звезда появится сразу после начала.'
+      : `Звезда появится через ${minutes} мин после начала матча.`,
+  )
 })
 
 hostCommand('zone', (host, args) => {
@@ -633,7 +650,8 @@ onFrame(({ timeSeconds }) => {
   survey()
   checkDesk(order)
   showDesk(0.5, state)
-  tellMatch(playing, 0.5)
+  // Until the Star is there, the viewers cannot vote for it to run away.
+  tellMatch(playing === 'hunt' && !starHere() ? 'plain' : playing, 0.5)
   checkVotes(playing !== undefined)
   if (!started || playing === 'plain') return
 

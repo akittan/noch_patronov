@@ -1,4 +1,5 @@
-// star runs the hunt for the Star. It waits in the middle of the map until a
+// star runs the hunt for the Star, which appears some minutes into the
+// match. It waits in the middle of the map until a
 // hero punches it. Its carrier earns souls, and their team earns seconds, but
 // only in a circle round the middle. Killing the carrier takes the Star, and
 // an enemy's punch knocks it to the ground, where the next punch picks it up.
@@ -74,8 +75,11 @@ const carrierStates = [
   'MODIFIER_STATE_SPRINT_DISABLED',
 ]
 
-/** roundSeconds is how long the hunt lasts. */
-let roundSeconds = 20 * 60
+/** delaySeconds is how long after /go the Star appears. */
+let delaySeconds = 5 * 60
+
+/** roundSeconds is how long the hunt lasts once the Star is there. */
+let roundSeconds = 10 * 60
 
 /** finalSeconds is how long the last stretch is, where holding pays double. */
 const finalSeconds = 60
@@ -89,6 +93,9 @@ const runawaySeconds = 30
 /** left is the seconds until the hunt ends, or undefined with no hunt. */
 let left: number | undefined
 let paused = false
+
+/** coming is the seconds until the Star appears, or 0 once it is there. */
+let coming = 0
 
 /** score holds each team's seconds. */
 const score = new Map<number, number>()
@@ -149,8 +156,14 @@ function scoreLine(who: Connection): string {
   return `Вы ${clock(ours)}, враги ${clock(theirs)}`
 }
 
+/** starHere says whether the Star is in play now. */
+export function starHere(): boolean {
+  return left !== undefined && !paused && coming <= 0
+}
+
 export function starStatus(who: Connection): string {
   if (left === undefined) return 'Охота за Звездой ещё не началась.'
+  if (coming > 0) return `Звезда появится в центре через ${clock(coming)}.`
   const holder = bySlot(carrier)
   const place =
     holder !== undefined
@@ -167,6 +180,8 @@ export function starState(): unknown {
   return {
     left,
     paused,
+    coming,
+    delay: delaySeconds / 60,
     score: [score.get(2) ?? 0, score.get(3) ?? 0],
     carrier: bySlot(carrier)?.name,
     fallen: fallen !== undefined,
@@ -228,7 +243,7 @@ function knockOut(victim: Connection, at: Vector, by: Connection): void {
  * from the circle gets more time than usual to bring it there.
  */
 export function runaway(): boolean {
-  if (left === undefined || paused) return false
+  if (!starHere()) return false
   const heroes = players().filter((who) => {
     const pawn = who.player.pawn()
     return (
@@ -252,16 +267,28 @@ export function startStar(): boolean {
   paused = false
   watchInput(Buttons.parry)
   if (left !== undefined) return true
+  coming = delaySeconds
   left = roundSeconds
   nextNews = 60
   finalTold = false
   score.clear()
   settle(undefined)
+  if (coming > 0) {
+    announce(() => [
+      'Охота за Звездой',
+      `Звезда появится в центре через ${clock(coming)}, а пока обычный матч`,
+    ])
+  } else appear()
+  return true
+}
+
+/** appear tells everyone that the Star is there. */
+function appear(): void {
+  coming = 0
   announce(() => [
-    'Охота за Звездой',
+    'Звезда появилась!',
     'Она ждёт в центре, забери её ударом кулака. Чья команда продержит её дольше, та и победит',
   ])
-  return true
 }
 
 /** pauseStar takes the Star away and keeps the score. */
@@ -282,6 +309,13 @@ export function setRound(minutes: number): void {
   if ((left ?? 0) > finalSeconds) finalTold = false
 }
 
+/** setDelay changes when the Star appears, also of a hunt still waiting. */
+export function setDelay(minutes: number): void {
+  const seconds = minutes * 60
+  if (coming > 0) coming = Math.max(0.01, coming + seconds - delaySeconds)
+  delaySeconds = seconds
+}
+
 /** setZone changes the circle's radius. The next frame draws it again. */
 export function setZone(radius: number): void {
   zoneRadius = radius
@@ -293,6 +327,7 @@ export function resetStar(): void {
   forgetBorder()
   forgetPanels()
   left = undefined
+  coming = 0
   paused = false
   score.clear()
   settle(undefined)
@@ -329,6 +364,20 @@ function finish(): void {
 /** tickStar moves the hunt on by dt seconds. */
 export function tickStar(dt: number): void {
   if (left === undefined || paused) return
+  if (coming > 0) {
+    const before = coming
+    coming -= dt
+    if (coming > 0) {
+      if (before > 60 && coming <= 60) {
+        announce(() => ['Звезда через минуту', 'Она появится в центре карты'])
+      }
+      for (const who of players()) {
+        if (!who.bot) showPanel(who, `Звезда через ${clock(Math.ceil(coming))}`)
+      }
+      return
+    }
+    appear()
+  }
   const spot = starSpot()
   if (spot !== undefined) raiseBorder(spot, zoneRadius)
   tickBorder()
@@ -419,7 +468,7 @@ function strikes(pawn: Pawn): boolean {
 }
 
 onMelee(({ attackerPlayer, hits }) => {
-  if (left === undefined || paused) return
+  if (!starHere()) return
   const who = bySlot(attackerPlayer.slot)
   const pawn = who?.player.pawn()
   if (who === undefined || pawn === undefined) return
